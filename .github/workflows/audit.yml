@@ -1,0 +1,43 @@
+name: Security · Dependency audit
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit Python and Rust dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          python-version: "3.11"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+          cache-suffix: audit
+          version: "0.12.1"
+
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30 # v2.0.1
+        with:
+          rustflags: ""
+
+      - name: Audit locked Python dependencies
+        run: |
+          uv export --locked --all-groups --all-extras --no-emit-project --no-hashes -o "${RUNNER_TEMP}/requirements.txt"
+          uvx pip-audit --no-deps --disable-pip -r "${RUNNER_TEMP}/requirements.txt"
+
+      - name: Audit Cargo.lock
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit

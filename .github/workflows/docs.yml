@@ -2,9 +2,8 @@ name: Check · Docs
 
 on:
   push:
-    branches:
-      - main
-      - dev
+    branches-ignore:
+      - "dependabot/**"
   pull_request:
   workflow_dispatch:
     inputs:
@@ -34,33 +33,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          submodules: recursive
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version-file: ".python-version"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
+          python-version: "3.11"
           enable-cache: true
+          cache-dependency-glob: uv.lock
           cache-suffix: docs-${{ github.event_name }}
           version: "0.12.1"
-
-      - name: Set up Rust
-        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
-        with:
-          rustflags: ""
 
       - name: Show runner context
         run: |
           echo "Runner: ${RUNNER_NAME} (${RUNNER_OS}/${RUNNER_ARCH})"
-          python --version
           uv --version
 
       - name: Sync documentation dependencies
-        run: uv sync --locked --group docs --no-default-groups
+        run: uv sync --locked --only-group docs
 
       - name: Show dependency snapshot
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.debug_enabled }}
@@ -69,6 +58,8 @@ jobs:
           uv tree --locked
 
       - name: Build documentation
+        env:
+          UV_NO_SYNC: "1"
         shell: bash
         run: |
           set -o pipefail

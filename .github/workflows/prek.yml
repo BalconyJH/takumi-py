@@ -2,9 +2,8 @@ name: Check · Lint
 
 on:
   push:
-    branches:
-      - main
-      - dev
+    branches-ignore:
+      - "dependabot/**"
   pull_request:
   workflow_dispatch:
 
@@ -25,22 +24,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          submodules: recursive
-
-      - name: Set up Rust
-        uses: actions-rust-lang/setup-rust-toolchain@ecabd13d1c56bd1345c230e542e9144811ad706f # v2.0.0
-        with:
-          components: rustfmt,clippy
-          rustflags: ""
 
       - name: Install prek
-        uses: j178/prek-action@44924fe9ef4a6f88253c4b6b1bf11c689d3ce53d # v3.1.0
+        uses: j178/prek-action@7b101f8338a08d2bd6fdb3625e4e7692428763a3 # v3.1.1
         with:
           install-only: true
           prek-version: "0.5.7"
 
       - name: Run repository hooks
-        run: prek run --all-files --show-diff-on-failure --color=always
+        # Native checks run once in ci.yml whenever Rust or build inputs change.
+        run: >-
+          prek run --all-files --skip cargo-fmt --skip cargo-clippy
+          --show-diff-on-failure --color=always
 
       - name: Validate GitHub Actions workflows
         run: >-
