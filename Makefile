@@ -1,7 +1,6 @@
 UV ?= uv
 PYTEST ?= $(UV) run --group test --extra math pytest -n auto --dist worksteal
-TY ?= $(UV) run --group test --extra math ty
-STUBTEST ?= $(UV) run python3 -m mypy.stubtest
+PYREFLY ?= $(UV) run --group test --extra math pyrefly
 ZENSICAL ?= $(UV) run --group docs zensical
 TWINE ?= $(UV) run --no-project --with twine==6.2.0 twine
 VERIFY_DISTRIBUTIONS ?= python3 .github/scripts/verify-distributions.py
@@ -154,7 +153,7 @@ docs-list: ensure-uv ## List versioned documentation deployments in both languag
 
 ##@ Code quality
 
-.PHONY: ruff-format ruff-format-check ruff-check lint ty stubtest typecheck cargo-fmt cargo-check cargo-clippy check
+.PHONY: ruff-format ruff-format-check ruff-check lint pyrefly typecheck cargo-fmt cargo-check cargo-clippy check
 ruff-format: ensure-uv ## Format Python files with Ruff.
 	@echo "==> Formatting Python files with Ruff"
 	$(UV) run ruff format python tests examples .github/scripts
@@ -169,15 +168,10 @@ ruff-check: ensure-uv ## Run Ruff lint checks.
 
 lint: ruff-check ## Alias for ruff-check.
 
-ty: ensure-uv ## Run ty type checking.
-	@echo "==> Running ty"
-	$(TY) check python tests examples .github/scripts
+pyrefly: ensure-uv ## Check Python code and native stubs with Pyrefly.
+	$(PYREFLY) check python tests examples .github/scripts/*.py
 
-stubtest: develop ## Check native stubs against the extension's runtime API.
-	@echo "==> Checking native stub/runtime parity"
-	$(STUBTEST) --strict-type-check-only takumi_py._core
-
-typecheck: ty stubtest ## Run static checks and native stub/runtime parity checks.
+typecheck: pyrefly ## Run strict static type checks.
 
 cargo-fmt: ## Check Rust formatting.
 	@echo "==> Checking Rust formatting"

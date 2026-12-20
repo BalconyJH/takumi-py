@@ -13,12 +13,13 @@ from tempfile import TemporaryDirectory
 from typing import NoReturn
 from xml.etree import ElementTree as ET
 
-PYTEST_REQUIREMENT = "pytest==9.1.1"
+PYTEST_REQUIREMENTS = ("pytest==9.1.1", "pytest-mock==3.17.0")
 PYTEST_TIMEOUT_SECONDS = 900
 REGRESSION_TESTS = (
     "test_native_stack.py",
     "test_node_bytes.py",
     "test_native_compile.py",
+    "test_typing_surface.py",
     "test_stylesheet_composition.py",
     "test_keyframe_options.py",
     "test_render_node.py",
@@ -214,13 +215,13 @@ def run_pytest(
         "--strict-markers",
         "-p",
         "no:cacheprovider",
+        "-p",
+        "pytest_mock",
         f"--junitxml={junit_xml}",
         *REGRESSION_TESTS,
     ]
     log("==> Run selected regressions against the installed wheel")
-    startup_error: OSError | None = None
-    timed_out = False
-    with log_path.open("w", encoding="utf-8") as output:
+    with log_path.open("w+", encoding="utf-8", errors="replace") as output:
         try:
             completed = subprocess.run(  # noqa: S603
                 command,
@@ -232,23 +233,21 @@ def run_pytest(
                 timeout=PYTEST_TIMEOUT_SECONDS,
             )
         except subprocess.TimeoutExpired:
-            timed_out = True
             output.write(
                 f"\nRegression pytest exceeded {PYTEST_TIMEOUT_SECONDS} seconds.\n"
             )
+            fail(
+                f"regression pytest exceeded {PYTEST_TIMEOUT_SECONDS} seconds; "
+                f"log: {log_path}"
+            )
         except OSError as error:
-            startup_error = error
             output.write(f"Regression pytest could not start: {error}\n")
+            fail(f"regression pytest could not start: {error}; log: {log_path}")
+        finally:
+            output.seek(0)
+            sys.stdout.write(output.read())
+            sys.stdout.flush()
 
-    sys.stdout.write(log_path.read_text(encoding="utf-8", errors="replace"))
-    sys.stdout.flush()
-    if timed_out:
-        fail(
-            f"regression pytest exceeded {PYTEST_TIMEOUT_SECONDS} seconds; "
-            f"log: {log_path}"
-        )
-    if startup_error is not None:
-        fail(f"regression pytest could not start: {startup_error}; log: {log_path}")
     if not junit_xml.is_file():
         fail(
             "regression pytest did not produce the required JUnit report: "
@@ -310,11 +309,11 @@ def main() -> None:
                 "--python",
                 str(python),
                 f"{wheel}[math]",
-                PYTEST_REQUIREMENT,
+                *PYTEST_REQUIREMENTS,
             ],
             cwd=run_dir,
             env=installer_env,
-            label=f"Install {wheel.name} with math extra and {PYTEST_REQUIREMENT}",
+            label=f"Install {wheel.name} with math extra and {', '.join(PYTEST_REQUIREMENTS)}",
         )
         run_probe(
             [str(python), "-I", "-c", WHEEL_PROBE],

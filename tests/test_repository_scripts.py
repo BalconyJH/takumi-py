@@ -10,14 +10,15 @@ import re
 import subprocess
 import sys
 from types import ModuleType, SimpleNamespace
-from typing import Any
+from typing import TextIO, TypedDict
 
 import pytest
+from pytest_mock import MockerFixture
 
 SCRIPTS = Path(__file__).resolve().parents[1] / ".github" / "scripts"
 
 
-def load_script(name: str) -> Any:
+def load_script(name: str) -> ModuleType:
     module_name = f"_repository_script_{name.replace('-', '_')}"
     spec = importlib.util.spec_from_file_location(module_name, SCRIPTS / f"{name}.py")
     assert spec is not None
@@ -87,7 +88,7 @@ RELEASE_SECTION = """\
     ],
 )
 def test_release_versions_map_to_cargo_semver(
-    validate_release: Any, version: str, cargo: str, *, prerelease: bool
+    validate_release: ModuleType, version: str, cargo: str, *, prerelease: bool
 ) -> None:
     assert validate_release.cargo_spelling(version) == cargo
     assert validate_release.is_prerelease(version) is prerelease
@@ -98,14 +99,14 @@ def test_release_versions_map_to_cargo_semver(
     ["0.4", "v0.4.0", "0.4.0-rc.1", "0.04.0", "0.4.0rc01", "0.4.0.post1", "0.4.0.dev1"],
 )
 def test_release_versions_reject_other_spellings(
-    validate_release: Any, version: str
+    validate_release: ModuleType, version: str
 ) -> None:
     with pytest.raises(SystemExit, match="release version must be"):
         validate_release.parse_version(version)
 
 
 def test_release_changelog_requires_the_generated_commits(
-    validate_release: Any,
+    validate_release: ModuleType,
 ) -> None:
     validate_release.validate_changelog(RELEASE_SECTION, "0.4.0")
 
@@ -116,7 +117,7 @@ def test_release_changelog_requires_the_generated_commits(
         validate_release.validate_changelog(RELEASE_SECTION, "0.3.0")
 
 
-def test_set_version_rewrites_only_the_package_version(set_version: Any) -> None:
+def test_set_version_rewrites_only_the_package_version(set_version: ModuleType) -> None:
     manifest = (
         '[package]\nname = "takumi_py"\nversion = "0.3.0"\nedition = "2024"\n\n'
         '[dependencies]\nserde = { version = "1.0.228" }\n'
@@ -143,12 +144,12 @@ def test_set_version_rewrites_only_the_package_version(set_version: Any) -> None
     ],
 )
 def test_only_the_newest_final_release_moves_latest(
-    deploy_docs: Any, version: str, deployed: list[str], *, moves: bool
+    deploy_docs: ModuleType, version: str, deployed: list[str], *, moves: bool
 ) -> None:
     assert deploy_docs.moves_latest(version, deployed) is moves
 
 
-def test_changelog_notes_take_one_released_section(changelog: Any) -> None:
+def test_changelog_notes_take_one_released_section(changelog: ModuleType) -> None:
     notes = changelog.released_section(RELEASE_SECTION, "0.4.0")
 
     assert notes.startswith("### Added\n\n- Something.")
@@ -159,7 +160,7 @@ def test_changelog_notes_take_one_released_section(changelog: Any) -> None:
 
 
 def test_changelog_release_dates_unreleased_and_keeps_a_new_one(
-    changelog: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    changelog: ModuleType, mocker: MockerFixture, tmp_path: Path
 ) -> None:
     path = tmp_path / "CHANGELOG.md"
     path.write_text(
@@ -167,13 +168,14 @@ def test_changelog_release_dates_unreleased_and_keeps_a_new_one(
         "## [0.3.0] - 2026-08-02\n\n- Older.\n",
         encoding="utf-8",
     )
-    monkeypatch.setattr(changelog, "CHANGELOG", path)
-    monkeypatch.setattr(
-        changelog, "render_release", lambda version, **_: f"### Commits {version}"
+    mocker.patch.object(changelog, "CHANGELOG", path)
+    render_release = mocker.patch.object(
+        changelog, "render_release", return_value="### Commits 0.4.0"
     )
 
     changelog.release("0.4.0", "2026-11-01", offline=True, dry_run=False)
 
+    render_release.assert_called_once_with("0.4.0", offline=True)
     assert path.read_text(encoding="utf-8") == (
         "# Changelog\n\n## [Unreleased]\n\n## [0.4.0] - 2026-11-01\n\n"
         "### Fixed\n\n- A fix.\n\n### Commits 0.4.0\n\n"
@@ -186,8 +188,8 @@ def test_changelog_release_dates_unreleased_and_keeps_a_new_one(
 
 
 def fake_commit(
-    subject: str, convention: dict[str, Any], *, merge: bool = False
-) -> Any:
+    subject: str, convention: dict[str, str | bool], *, merge: bool = False
+) -> SimpleNamespace:
     return SimpleNamespace(
         subject=subject,
         convention=convention,
@@ -195,7 +197,9 @@ def fake_commit(
     )
 
 
-def test_changelog_groups_commits_breaking_first_oldest_first(changelog: Any) -> None:
+def test_changelog_groups_commits_breaking_first_oldest_first(
+    changelog: ModuleType,
+) -> None:
     commits = [
         fake_commit("feat: second", {"type": "Features", "subject": "second"}),
         fake_commit("Merge pull request #1", {}, merge=True),
@@ -222,7 +226,9 @@ def test_changelog_groups_commits_breaking_first_oldest_first(changelog: Any) ->
     ]
 
 
-def test_changelog_mentions_noreply_logins_without_network(changelog: Any) -> None:
+def test_changelog_mentions_noreply_logins_without_network(
+    changelog: ModuleType,
+) -> None:
     resolver = changelog.LoginResolver("owner/repo", offline=True)
 
     assert (
@@ -246,13 +252,13 @@ def test_changelog_mentions_noreply_logins_without_network(changelog: Any) -> No
     ],
 )
 def test_docs_i18n_slugs_match_python_markdown(
-    docs_i18n: Any, heading: str, slug: str
+    docs_i18n: ModuleType, heading: str, slug: str
 ) -> None:
     assert docs_i18n.slugify(heading) == slug
 
 
 def test_docs_i18n_reports_drifted_anchors_and_code(
-    docs_i18n: Any, tmp_path: Path
+    docs_i18n: ModuleType, tmp_path: Path
 ) -> None:
     english = tmp_path / "en"
     chinese = tmp_path / "zh"
@@ -283,7 +289,7 @@ def test_docs_i18n_reports_drifted_anchors_and_code(
 
 @pytest.mark.parametrize("channel", ["latest", "dev"])
 def test_docs_i18n_resolves_readme_links_to_pages(
-    docs_i18n: Any, tmp_path: Path, channel: str
+    docs_i18n: ModuleType, tmp_path: Path, channel: str
 ) -> None:
     site = "https://example.invalid/project/zh/"
     text = (
@@ -326,14 +332,14 @@ def check_distributions() -> ModuleType:
     ],
 )
 def test_wheel_tags_map_to_release_platforms(
-    check_distributions: Any, tag: str, platform: str
+    check_distributions: ModuleType, tag: str, platform: str
 ) -> None:
     assert check_distributions.wheel_platform(tag) == platform
     assert platform in check_distributions.EXPECTED_PLATFORMS
 
 
 def test_wheel_tags_outside_the_release_matrix_are_rejected(
-    check_distributions: Any,
+    check_distributions: ModuleType,
 ) -> None:
     with pytest.raises(SystemExit, match="unsupported wheel platform tag"):
         check_distributions.wheel_platform("cp311-abi3-linux_riscv64")
@@ -346,18 +352,40 @@ def test_wheel_tags_outside_the_release_matrix_are_rejected(
 
 
 def test_distribution_licenses_include_bundled_engine_terms(
-    check_distributions: Any,
+    check_distributions: ModuleType,
 ) -> None:
     assert {
         "LICENSES/MathJax-Apache-2.0.txt",
         "LICENSES/mhchemparser-Apache-2.0.txt",
         "takumilib/takumi-core/LICENSE-CHROMIUM",
         "takumilib/takumi-core/LICENSE-EMOJI-SEGMENTER",
+        "takumilib/takumi-core/LICENSE-FILTRA",
         "takumilib/takumi-core/LICENSE-ICU",
     } <= check_distributions.EXPECTED_LICENSES
 
 
-def math_manifest(check_distributions: Any, bundle: bytes) -> dict[str, Any]:
+class MathBundle(TypedDict):
+    file: str
+    bytes: int
+    sha256: str
+
+
+class MathRuntime(TypedDict):
+    package: str
+    version: str
+    tested_platforms: list[str]
+
+
+class MathManifest(TypedDict):
+    schema_version: int
+    bundle: MathBundle
+    build: dict[str, str]
+    packages: list[dict[str, str]]
+    runtime: MathRuntime
+    licenses: list[str]
+
+
+def math_manifest(check_distributions: ModuleType, bundle: bytes) -> MathManifest:
     return {
         "schema_version": 1,
         "bundle": {
@@ -386,7 +414,7 @@ def math_manifest(check_distributions: Any, bundle: bytes) -> dict[str, Any]:
 
 
 def test_math_assets_validate_manifest_and_installed_hash(
-    check_distributions: Any, tmp_path: Path
+    check_distributions: ModuleType, tmp_path: Path
 ) -> None:
     bundle = b"globalThis.TakumiMathJax = Object.freeze({});"
     manifest = math_manifest(check_distributions, bundle)
@@ -412,7 +440,7 @@ def test_math_assets_validate_manifest_and_installed_hash(
 
 
 def test_math_assets_reject_extra_notice_files(
-    check_distributions: Any, tmp_path: Path
+    check_distributions: ModuleType, tmp_path: Path
 ) -> None:
     bundle = b"globalThis.TakumiMathJax = Object.freeze({});"
     manifest = math_manifest(check_distributions, bundle)
@@ -430,7 +458,7 @@ def test_math_assets_reject_extra_notice_files(
 
 
 def test_math_assets_reject_unknown_platform_claims(
-    check_distributions: Any, tmp_path: Path
+    check_distributions: ModuleType, tmp_path: Path
 ) -> None:
     bundle = b"globalThis.TakumiMathJax = Object.freeze({});"
     manifest = math_manifest(check_distributions, bundle)
@@ -448,7 +476,7 @@ def test_math_assets_reject_unknown_platform_claims(
 
 
 def test_math_assets_accept_any_supported_platform_subset(
-    check_distributions: Any, tmp_path: Path
+    check_distributions: ModuleType, tmp_path: Path
 ) -> None:
     bundle = b"globalThis.TakumiMathJax = Object.freeze({});"
     manifest = math_manifest(check_distributions, bundle)
@@ -465,7 +493,7 @@ def test_math_assets_accept_any_supported_platform_subset(
 
 
 def test_sdist_math_build_sources_are_exact(
-    check_distributions: Any, tmp_path: Path
+    check_distributions: ModuleType, tmp_path: Path
 ) -> None:
     root = "takumi_py-0.4.0"
     expected = {
@@ -488,7 +516,7 @@ def test_sdist_math_build_sources_are_exact(
 
 
 def test_math_runtime_dependency_is_an_optional_extra(
-    check_distributions: Any, tmp_path: Path
+    check_distributions: ModuleType, tmp_path: Path
 ) -> None:
     metadata = EmailMessage()
     metadata["Name"] = check_distributions.PROJECT_NAME
@@ -566,7 +594,7 @@ def test_math_smoke_guard_denies_other_process_launches(
 
 
 def test_verify_distribution_arguments_remain_backward_compatible(
-    verify_distributions: Any,
+    verify_distributions: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -600,7 +628,7 @@ def test_verify_distribution_arguments_remain_backward_compatible(
 
 
 def test_verify_distribution_arguments_accept_math_extra(
-    verify_distributions: Any,
+    verify_distributions: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
@@ -613,7 +641,7 @@ def test_verify_distribution_arguments_accept_math_extra(
 
 
 def test_math_smoke_removes_node_from_path(
-    verify_distributions: Any, tmp_path: Path
+    verify_distributions: ModuleType, tmp_path: Path
 ) -> None:
     node_dir = tmp_path / "node"
     clean_dir = tmp_path / "clean"
@@ -628,7 +656,7 @@ def test_math_smoke_removes_node_from_path(
 
 
 def test_math_smoke_omits_unreadable_path_entries(
-    verify_distributions: Any,
+    verify_distributions: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -650,7 +678,7 @@ def test_math_smoke_omits_unreadable_path_entries(
 
 
 def test_math_smoke_installs_extra_and_sets_environment(
-    verify_distributions: Any,
+    verify_distributions: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -708,7 +736,7 @@ def test_math_smoke_installs_extra_and_sets_environment(
 
 
 def test_sdist_uv_build_uses_installer_environment(
-    verify_distributions: Any,
+    verify_distributions: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
@@ -730,12 +758,16 @@ def test_sdist_uv_build_uses_installer_environment(
         output.mkdir()
         (output / "takumi_py.whl").touch()
 
-    def record_check(*args: Any, env: dict[str, str], **kwargs: Any) -> None:
+    def record_check(
+        *args: list[Path], env: dict[str, str], **kwargs: str | bool | Path
+    ) -> None:
         assert args
         assert kwargs
         checked.append(env)
 
-    def record_smoke(*args: Any, env: dict[str, str], **kwargs: Any) -> None:
+    def record_smoke(
+        *args: Path, env: dict[str, str], **kwargs: str | bool | Path
+    ) -> None:
         assert args
         assert kwargs
         smoked.append(env)
@@ -830,6 +862,7 @@ def test_test_wheel_uses_the_explicit_regression_suite(
         "test_native_stack.py",
         "test_node_bytes.py",
         "test_native_compile.py",
+        "test_typing_surface.py",
         "test_stylesheet_composition.py",
         "test_keyframe_options.py",
         "test_render_node.py",
@@ -945,7 +978,7 @@ def test_test_wheel_installs_and_runs_only_the_selected_suite(
         assert not (suite_dir / "pyproject.toml").exists()
         assert (suite_dir / "pytest.ini").read_text(encoding="utf-8") == "[pytest]\n"
         pytest_calls.append((python, suite_dir, junit_xml, env))
-        return 11
+        return len(wheel_tester.REGRESSION_TESTS)
 
     monkeypatch.setattr(wheel_tester, "run", record_run)
     monkeypatch.setattr(wheel_tester, "run_probe", record_probe)
@@ -994,6 +1027,7 @@ def test_test_wheel_installs_and_runs_only_the_selected_suite(
         str(wheel_tester.venv_python(venv)),
         f"{wheel.resolve()}[math]",
         "pytest==9.1.1",
+        "pytest-mock==3.17.0",
     ]
     assert all("pytest-cov" not in argument for argument in install_command)
     assert all("pytest-xdist" not in argument for argument in install_command)
@@ -1061,7 +1095,7 @@ def test_test_wheel_preserves_junit_when_pytest_fails(
         cwd: Path,
         env: dict[str, str],
         check: bool,
-        stdout: Any,
+        stdout: TextIO,
         stderr: int,
         timeout: int,
     ) -> subprocess.CompletedProcess[str]:
@@ -1070,6 +1104,8 @@ def test_test_wheel_preserves_junit_when_pytest_fails(
         assert env == {}
         assert stderr == subprocess.STDOUT
         assert timeout == wheel_tester.PYTEST_TIMEOUT_SECONDS
+        plugins = [command[i + 1] for i, arg in enumerate(command) if arg == "-p"]
+        assert plugins == ["no:cacheprovider", "pytest_mock"]
         stdout.write("collected selected regressions\n")
         report.write_text(
             """\
@@ -1101,6 +1137,30 @@ def test_test_wheel_preserves_junit_when_pytest_fails(
     assert "collected selected regressions" in log_path.read_text(encoding="utf-8")
 
 
+def test_test_wheel_reports_when_pytest_cannot_start(
+    wheel_tester: ModuleType,
+    mocker: MockerFixture,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    report = tmp_path / "regressions.xml"
+    mocker.patch.object(
+        wheel_tester.subprocess, "run", side_effect=OSError("no Python")
+    )
+
+    with pytest.raises(wheel_tester.WheelTestError, match="could not start: no Python"):
+        wheel_tester.run_pytest(
+            python=tmp_path / "python",
+            suite_dir=tmp_path,
+            junit_xml=report,
+            env={},
+        )
+
+    log = report.with_suffix(".log").read_text(encoding="utf-8")
+    assert "Regression pytest could not start: no Python" in log
+    assert log in capsys.readouterr().out
+
+
 def test_test_wheel_preserves_log_when_pytest_times_out(
     wheel_tester: ModuleType,
     monkeypatch: pytest.MonkeyPatch,
@@ -1117,7 +1177,7 @@ def test_test_wheel_preserves_log_when_pytest_times_out(
         cwd: Path,
         env: dict[str, str],
         check: bool,
-        stdout: Any,
+        stdout: TextIO,
         stderr: int,
         timeout: int,
     ) -> subprocess.CompletedProcess[str]:

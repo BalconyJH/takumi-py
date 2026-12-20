@@ -26,6 +26,7 @@ EXPECTED_LICENSES = {
     "takumilib/LICENSE-MIT",
     "takumilib/takumi-core/LICENSE-CHROMIUM",
     "takumilib/takumi-core/LICENSE-EMOJI-SEGMENTER",
+    "takumilib/takumi-core/LICENSE-FILTRA",
     "takumilib/takumi-core/LICENSE-ICU",
 }
 EXPECTED_PLATFORMS = {
@@ -40,7 +41,6 @@ EXPECTED_PLATFORMS = {
 }
 SDIST_FONTS = {
     "takumilib/assets/fonts/geist/geist-latin-wght-300-800.ttf",
-    "takumilib/assets/fonts/geist/geist-latin-wght-300-800.woff2",
 }
 MATH_BUNDLE = "mathjax.bundle.js"
 MATH_MANIFEST = "manifest.json"
@@ -90,18 +90,18 @@ def check_metadata(metadata: Message, version: str, source: Path) -> None:
         if metadata[field] != value:
             fail(f"{source}: expected {field}: {value}, got {metadata[field]}")
 
-    license_files = set(metadata.get_all("License-File", []))
+    license_files = set(metadata.get_all("License-File", ()))
     if license_files != EXPECTED_LICENSES:
         fail(
             f"{source}: expected license metadata {sorted(EXPECTED_LICENSES)}, "
             f"got {sorted(license_files)}"
         )
 
-    extras = {extra.lower() for extra in metadata.get_all("Provides-Extra", [])}
+    extras = {extra.lower() for extra in metadata.get_all("Provides-Extra", ())}
     if "math" not in extras:
         fail(f"{source}: expected a math optional dependency")
 
-    requirements = metadata.get_all("Requires-Dist", [])
+    requirements = metadata.get_all("Requires-Dist", ())
     math_requirements = [
         requirement
         for requirement in requirements
@@ -202,9 +202,13 @@ def check_math_assets(
         name = package.get("name")
         package_version = package.get("version")
         license_name = package.get("license")
-        if not all(
-            isinstance(value, str) and value
-            for value in (name, package_version, license_name)
+        if (
+            not isinstance(name, str)
+            or not name
+            or not isinstance(package_version, str)
+            or not package_version
+            or not isinstance(license_name, str)
+            or not license_name
         ):
             fail(
                 f"{source}: math manifest packages need non-empty name, version, "
@@ -433,7 +437,7 @@ def check_wheel(path: Path, version: str, *, allow_native: bool = False) -> str:
         fail(f"{path}: expected Wheel-Version 1.0")
     if wheel_metadata["Root-Is-Purelib"] != "false":
         fail(f"{path}: native wheel must set Root-Is-Purelib: false")
-    tags = wheel_metadata.get_all("Tag", [])
+    tags = wheel_metadata.get_all("Tag", ())
     if not tags or any(not tag.startswith("cp311-abi3-") for tag in tags):
         fail(f"{path}: expected only cp311-abi3 wheel tags, got {tags}")
     tag_platforms = {wheel_platform(tag, allow_native=allow_native) for tag in tags}

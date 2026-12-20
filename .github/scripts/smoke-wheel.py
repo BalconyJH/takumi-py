@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from importlib.metadata import version
 import math
@@ -10,7 +10,7 @@ import platform
 import shutil
 import subprocess
 import sys
-from typing import Any, cast
+from types import ModuleType
 from xml.etree import ElementTree as ET
 
 import takumi_py
@@ -34,19 +34,23 @@ SVG_1X1 = (
 
 
 @contextmanager
-def restrict_runtime_launches() -> Iterator[None]:
+def restrict_runtime_launches() -> Generator[None, None, None]:
     """Deny every process launch except the supervised math worker."""
 
-    original_popen = subprocess.Popen
+    original_popen: Callable[..., subprocess.Popen[bytes] | subprocess.Popen[str]] = (
+        subprocess.Popen
+    )
     original_system = os.system
 
     def denied(*_args: object, **_kwargs: object) -> None:
         raise RuntimeError("math runtime attempted an unauthorized process launch")
 
-    def replace(module: object, name: str, value: object) -> None:
+    def replace(module: ModuleType, name: str, value: object) -> None:
         setattr(module, name, value)
 
-    def restricted_popen(arguments: Any, *args: Any, **kwargs: Any) -> Any:
+    def restricted_popen(
+        arguments: object, *args: object, **kwargs: object
+    ) -> subprocess.Popen[bytes] | subprocess.Popen[str]:
         executable = kwargs.get("executable")
         if (
             not _is_authorized_math_worker(arguments)
@@ -66,7 +70,7 @@ def restrict_runtime_launches() -> Iterator[None]:
             )
         ):
             denied()
-        return cast(Any, original_popen)(arguments, *args, **kwargs)
+        return original_popen(arguments, *args, **kwargs)
 
     replace(subprocess, "Popen", restricted_popen)
     replace(os, "system", denied)

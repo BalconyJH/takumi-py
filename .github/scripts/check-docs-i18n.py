@@ -8,12 +8,13 @@ each of which must exist.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import copy
 from pathlib import Path
 import re
 import sys
 import tomllib
-from typing import Any
+from typing import NotRequired, TypeAlias, TypedDict, cast
 import unicodedata
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -39,25 +40,47 @@ COMPARED_FENCES = frozenset({"python", "bash"})
 HEADING = re.compile(r"^(#{2,6})\s+(?P<text>.*?)\s*(?:\{\s*#(?P<id>[\w-]+)\s*\})?\s*$")
 FENCE = re.compile(r"^(?P<indent>\s*)(?P<fence>```+|~~~+)(?P<info>[\w-]*)")
 
+NavItem: TypeAlias = str | list["NavItem"] | dict[str, "NavItem"]
+NavStructure: TypeAlias = str | list["NavStructure"]
 
-def load_config(path: Path) -> dict[str, Any]:
+
+class Palette(TypedDict):
+    toggle: NotRequired[dict[str, str]]
+
+
+class ThemeConfig(TypedDict):
+    palette: NotRequired[list[Palette]]
+
+
+class ProjectConfig(TypedDict):
+    docs_dir: str
+    site_url: str
+    nav: list[NavItem]
+    theme: NotRequired[ThemeConfig]
+
+
+class DocsConfig(TypedDict):
+    project: ProjectConfig
+
+
+def load_config(path: Path) -> DocsConfig:
     with path.open("rb") as file:
-        return tomllib.load(file)
+        return cast(DocsConfig, tomllib.load(file))
 
 
-def without_language_keys(config: dict[str, Any]) -> dict[str, Any]:
+def without_language_keys(config: DocsConfig) -> Mapping[str, object]:
     stripped = copy.deepcopy(config)
     for key_path in LANGUAGE_KEYS:
-        parent = stripped
+        parent = cast(dict[str, object], stripped)
         for key in key_path[:-1]:
-            parent = parent.get(key, {})
+            parent = cast(dict[str, object], parent.get(key, {}))
         parent.pop(key_path[-1], None)
     for palette in stripped.get("project", {}).get("theme", {}).get("palette", []):
         palette.get("toggle", {}).pop("name", None)
     return stripped
 
 
-def nav_structure(nav: Any) -> Any:
+def nav_structure(nav: NavItem) -> NavStructure:
     """Drop navigation titles, keeping the nesting and page paths."""
     if isinstance(nav, list):
         return [nav_structure(item) for item in nav]
@@ -166,7 +189,7 @@ def page_exists(docs_dir: Path, path: str) -> bool:
     ).is_file()
 
 
-def check_readmes(english: dict[str, Any], chinese: dict[str, Any]) -> list[str]:
+def check_readmes(english: DocsConfig, chinese: DocsConfig) -> list[str]:
     errors: list[str] = []
     if scan_page(ENGLISH_README)[1] != scan_page(CHINESE_README)[1]:
         errors.append(
@@ -193,7 +216,7 @@ def check_readmes(english: dict[str, Any], chinese: dict[str, Any]) -> list[str]
     return errors
 
 
-def check_configs(english: dict[str, Any], chinese: dict[str, Any]) -> list[str]:
+def check_configs(english: DocsConfig, chinese: DocsConfig) -> list[str]:
     errors: list[str] = []
     if without_language_keys(english) != without_language_keys(chinese):
         errors.append(
