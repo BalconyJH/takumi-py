@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from contextlib import suppress
 from importlib import metadata
 import json
@@ -11,7 +12,9 @@ from pathlib import Path
 import socket
 import sys
 from time import monotonic
-from typing import Any
+from typing import Protocol, cast
+
+from takumi_py.math._protocol import TypesetResult
 
 _MAX_ERROR_CHARS = 4_096
 _NETWORK_EVENTS = frozenset(
@@ -38,9 +41,30 @@ _PROCESS_EVENTS = frozenset(
 _INTERNET_FAMILIES = frozenset((socket.AF_INET, socket.AF_INET6))
 
 
+class _MemoryStatus(Protocol):
+    def was_hard_memory_limit_reached(self) -> bool: ...
+
+
+class _Runtime(_MemoryStatus, Protocol):
+    def set_hard_memory_limit(self, limit: int, /) -> None: ...
+    def close(self) -> None: ...
+
+
+class _Promise(Protocol):
+    def get(self, *, timeout: float) -> Mapping[str, object]: ...
+
+
+class _TypesetFunction(Protocol):
+    def __call__(
+        self,
+        *args: *tuple[str, bool, float, float, str | None, bool],
+        timeout_sec: float,
+    ) -> _Promise: ...
+
+
 class _RuntimeState:
-    runtime: Any = None
-    typeset_function: Any = None
+    runtime: _Runtime | None = None
+    typeset_function: _TypesetFunction | None = None
     bundle_path: Path | None = None
 
 
@@ -82,7 +106,7 @@ if os.environ.get("TAKUMI_PY_MATH_SMOKE") == "1":
 def main() -> int:
     for raw_line in sys.stdin.buffer:
         try:
-            request = json.loads(raw_line)
+            request: object = json.loads(raw_line)
             if not isinstance(request, dict):
                 raise _WorkerFailure("runtime", "math worker request must be an object")
             operation = request.get("op")
@@ -116,7 +140,7 @@ def main() -> int:
     return 0
 
 
-def _typeset(request: dict[str, object]) -> dict[str, object]:
+def _typeset(request: Mapping[str, object]) -> TypesetResult:
     timeout_sec = _positive_float(request.get("timeout_sec"), "timeout_sec")
     memory_limit_bytes = _positive_int(
         request.get("memory_limit_bytes"),
@@ -246,7 +270,7 @@ def _ensure_runtime(
             "unavailable",
             "the packaged math bundle is unavailable",
         ) from error
-    runtime: Any = None
+    runtime: MiniRacer | None = None
     try:
         runtime = MiniRacer()
         runtime.set_hard_memory_limit(memory_limit_bytes)
@@ -256,16 +280,17 @@ def _ensure_runtime(
             timeout_sec=_remaining(deadline=monotonic() + timeout_sec),
         )
     except BaseException as error:
-        with suppress(Exception):
-            runtime.close()
+        if runtime is not None:
+            with suppress(Exception):
+                runtime.close()
         raise _classify_runtime_error(error, runtime) from error
     _STATE.runtime = runtime
-    _STATE.typeset_function = typeset
+    _STATE.typeset_function = cast(_TypesetFunction, typeset)
     _STATE.bundle_path = bundle_path
 
 
 def _classify_runtime_error(
-    error: BaseException, runtime: Any = None
+    error: BaseException, runtime: _MemoryStatus | None = None
 ) -> _WorkerFailure:
     if runtime is not None:
         with suppress(Exception):

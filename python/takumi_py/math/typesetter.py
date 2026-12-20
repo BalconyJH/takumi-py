@@ -205,25 +205,20 @@ class MathTypesetter:
             max_svg_bytes=self._limits.max_svg_bytes,
         )
         svg = result.get("svg")
-        width_px = result.get("width_px")
-        height_px = result.get("height_px")
-        depth_px = result.get("depth_px")
         if not isinstance(svg, str):
             raise MathRuntimeError("math worker returned a non-string SVG")
         data = svg.encode("utf-8")
-        geometry = (
-            _runtime_float("width_px", width_px),
-            _runtime_float("height_px", height_px),
-            _runtime_float("depth_px", depth_px),
-        )
+        width_px = _runtime_float("width_px", result.get("width_px"))
+        height_px = _runtime_float("height_px", result.get("height_px"))
+        depth_px = _runtime_float("depth_px", result.get("depth_px"))
         if len(data) > self._limits.max_svg_bytes:
             raise MathLimitError("math worker SVG exceeds the output byte budget")
         try:
             return MathSvg(
                 data=data,
-                width_px=geometry[0],
-                height_px=geometry[1],
-                depth_px=geometry[2],
+                width_px=width_px,
+                height_px=height_px,
+                depth_px=depth_px,
                 display=options.display,
             )
         except MathValidationError:
@@ -360,7 +355,7 @@ def _load_bundle() -> _Bundle:
                 "the packaged math bundle is not available as a worker-accessible file"
             )
         bundle_path = Path(os.fspath(bundle_source))
-        manifest = json.loads(manifest_source.read_bytes())
+        manifest: object = json.loads(manifest_source.read_bytes())
         data = bundle_path.read_bytes()
     except MathRuntimeUnavailableError:
         raise

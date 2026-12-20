@@ -7,8 +7,9 @@ from hashlib import sha256
 from html import escape
 import sys
 from threading import TIMEOUT_MAX
-from typing import TYPE_CHECKING, Protocol
+from typing import Protocol
 
+from takumi_py.document import Fragment, ResourceSet
 from takumi_py.math._validation import (
     MAX_TEX_NESTING_DEPTH,
     MAX_VALIDATED_SVG_BYTES,
@@ -18,11 +19,8 @@ from takumi_py.math._validation import (
     validate_signed_f32,
     validate_svg,
 )
-from takumi_py.types import ContainerNode, ImageNode, Node
-
-if TYPE_CHECKING:
-    from takumi_py.document import Fragment
-    from takumi_py.options import ImageResource
+from takumi_py.options import ImageResource
+from takumi_py.types import ContainerNode, ImageNode
 
 __all__ = [
     "MathConverter",
@@ -167,12 +165,14 @@ class MathSvg:
 
     def to_image_resource(self) -> ImageResource:
         """Return an ``ImageResource`` matching :meth:`to_node` and HTML output."""
-        from takumi_py.options import ImageResource
-
         return ImageResource(self.resource_id, self.data)
 
     def to_html(self, *, alt: str = "") -> str:
-        """Return escaped HTML with explicit image dimensions and baseline styling."""
+        """Return an escaped HTML image with explicit dimensions and baseline.
+
+        HTML images use the SVG's own color. Use ``to_fragment()`` for a
+        formula that inherits the surrounding text color.
+        """
         if not isinstance(alt, str):
             raise TypeError("alt must be a string")
         width = _format_number(self.width_px)
@@ -188,10 +188,12 @@ class MathSvg:
             return image
         return f'<div style="display:block;text-align:center">{image}</div>'
 
-    def to_node(self) -> Node:
+    def to_node(self) -> ImageNode | ContainerNode:
         """Return an inline image node or a centered block container node."""
         image: ImageNode = {
             "type": "image",
+            # Only SVG elements inherit currentColor from the surrounding text.
+            "tagName": "svg",
             "src": self.resource_id,
             "width": self.width_px,
             "height": self.height_px,
@@ -215,10 +217,8 @@ class MathSvg:
         }
         return container
 
-    def to_fragment(self) -> Fragment[Node]:
+    def to_fragment(self) -> Fragment[ImageNode | ContainerNode]:
         """Return the node together with the image resource it references."""
-        from takumi_py.document import Fragment, ResourceSet
-
         return Fragment(
             self.to_node(),
             ResourceSet(images=(self.to_image_resource(),)),

@@ -1,25 +1,32 @@
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from importlib.util import find_spec
+from itertools import repeat
+import json
 from pathlib import Path
 import subprocess
 import sys
 from threading import Event
 from time import monotonic, sleep
-from typing import Any, Callable, cast
-from unittest.mock import Mock
+from typing import Callable
 
 import pytest
+from pytest_mock import MockerFixture
 
 from takumi_py.math._process import ProcessRuntime
-from takumi_py.math.errors import MathLimitError, MathRuntimeError, MathSyntaxError
+from takumi_py.math.errors import (
+    MathLimitError,
+    MathRuntimeError,
+    MathRuntimeUnavailableError,
+    MathSyntaxError,
+)
 
 
 def request(
     runtime: ProcessRuntime, tex: str, timeout: float = 2.0
-) -> dict[str, object]:
+) -> Mapping[str, object]:
     return runtime.typeset(
         tex,
         display=False,
@@ -33,8 +40,44 @@ def request(
     )
 
 
+class FaultyRuntime(ProcessRuntime):
+    def __init__(self, worker_dir: Path, mocker: MockerFixture) -> None:
+        super().__init__("unused")
+        self.worker_dir = worker_dir
+        self.start_gate: Event | None = None
+        self.ready_gate: Event | None = None
+        self.start_entered = Event()
+        self.ready_entered = Event()
+        self.spawned: list[subprocess.Popen[bytes]] = []
+        self.start_spy = mocker.patch.object(
+            self, "_start", side_effect=self.start_worker
+        )
+
+    def start_worker(self) -> subprocess.Popen[bytes]:
+        self.start_entered.set()
+        if self.start_gate is not None and not self.start_gate.wait(timeout=5):
+            raise TimeoutError("test start gate was not released")
+        process = subprocess.Popen(
+            [sys.executable, "-I", "-u", "faulty_worker.py"],
+            cwd=self.worker_dir,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        self.spawned.append(process)
+        self.ready_entered.set()
+        if self.ready_gate is not None and not self.ready_gate.wait(timeout=5):
+            raise TimeoutError("test ready gate was not released")
+        return process
+
+    def wait_for_reclamation(self) -> None:
+        _wait_until(lambda: bool(self.spawned), timeout=2)
+        late_process = self.spawned[0]
+        _wait_until(lambda: late_process.poll() is not None, timeout=2)
+
+
 @pytest.fixture
-def runtime(tmp_path: Path) -> Iterator[ProcessRuntime]:
+def runtime(tmp_path: Path, mocker: MockerFixture) -> Iterator[FaultyRuntime]:
     # Reuse the real process/pipe transport with a deliberately faulty worker.
     worker = tmp_path / "faulty_worker.py"
     worker.write_text(
@@ -61,6 +104,8 @@ for line in sys.stdin:
         os._exit(1)
     if tex == 'invalid':
         print('not-json', flush=True)
+    elif tex.startswith('reply:'):
+        print(tex.removeprefix('reply:'), flush=True)
     elif tex == 'large':
         print('x' * 100000, flush=True)
     elif tex == 'syntax':
@@ -74,37 +119,7 @@ for line in sys.stdin:
         encoding="utf-8",
     )
 
-    class FaultyRuntime(ProcessRuntime):
-        start_gate: Event | None = None
-        ready_gate: Event | None = None
-        start_entered = Event()
-        ready_entered = Event()
-        spawned: list[subprocess.Popen[bytes]]
-        start_calls: int
-
-        def __init__(self, bundle_path: str) -> None:
-            super().__init__(bundle_path)
-            self.spawned = []
-            self.start_calls = 0
-
-        def _start(self) -> subprocess.Popen[bytes]:
-            self.start_calls += 1
-            self.start_entered.set()
-            if self.start_gate is not None and not self.start_gate.wait(timeout=5):
-                raise TimeoutError("test start gate was not released")
-            process = subprocess.Popen(  # noqa: S603
-                [sys.executable, "-I", "-u", str(worker)],
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.DEVNULL,
-            )
-            self.spawned.append(process)
-            self.ready_entered.set()
-            if self.ready_gate is not None and not self.ready_gate.wait(timeout=5):
-                raise TimeoutError("test ready gate was not released")
-            return process
-
-    instance = FaultyRuntime("unused")
+    instance = FaultyRuntime(tmp_path, mocker)
     yield instance
     instance.close()
 
@@ -122,6 +137,44 @@ def test_worker_failure_discards_process(runtime: ProcessRuntime, fault: str) ->
     with pytest.raises(error):
         request(runtime, fault)
     assert request(runtime, "ok")["pid"] != first["pid"]
+
+
+@pytest.mark.parametrize(
+    ("reply", "detail"),
+    [
+        ({"ok": 1}, "invalid response"),
+        ({"ok": False, "kind": "unknown", "message": "oops"}, "invalid error"),
+        ({"ok": True, "result": {"svg": 42}}, "invalid formula"),
+        (
+            {"ok": True, "result": {"svg": "<svg/>", "width_px": True}},
+            "invalid geometry",
+        ),
+    ],
+)
+def test_transport_rejects_malformed_worker_replies(
+    runtime: ProcessRuntime, reply: dict[str, object], detail: str
+) -> None:
+    with pytest.raises(MathRuntimeError, match=detail):
+        request(runtime, "reply:" + json.dumps(reply))
+
+
+def test_transport_enforces_svg_bytes_independently_of_worker(
+    runtime: ProcessRuntime,
+) -> None:
+    reply = {"ok": True, "result": {"svg": "é" * 513}}
+    with pytest.raises(MathLimitError, match="byte budget"):
+        request(runtime, "reply:" + json.dumps(reply))
+
+
+def test_failed_launch_can_be_retried(tmp_path: Path) -> None:
+    runtime = ProcessRuntime("unused", executable=str(tmp_path / "missing-python"))
+    try:
+        for _ in range(2):
+            with pytest.raises(MathRuntimeUnavailableError) as caught:
+                request(runtime, "ok")
+            assert isinstance(caught.value.__cause__, OSError)
+    finally:
+        runtime.close()
 
 
 def test_worker_cpu_timeout_is_hard_and_recoverable(runtime: ProcessRuntime) -> None:
@@ -170,81 +223,82 @@ def test_close_interrupts_inflight_worker(runtime: ProcessRuntime) -> None:
         request(runtime, "ok")
 
 
+def test_queued_timeout_does_not_cancel_active_request(runtime: FaultyRuntime) -> None:
+    gate = runtime.start_gate = Event()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        active = pool.submit(request, runtime, "ok", 5)
+        try:
+            assert runtime.start_entered.wait(timeout=2)
+            with pytest.raises(MathLimitError, match="waiting for another call"):
+                request(runtime, "ok", timeout=0.05)
+        finally:
+            gate.set()
+        first = active.result(timeout=5)
+    assert request(runtime, "ok")["pid"] == first["pid"]
+
+
 def test_deadlines_share_and_cancel_one_delayed_start_attempt(
-    runtime: ProcessRuntime,
+    runtime: FaultyRuntime,
 ) -> None:
-    instance = cast(Any, runtime)
-    instance.start_gate = Event()
+    runtime.start_gate = Event()
     try:
         for _ in range(2):
             started = monotonic()
             with pytest.raises(MathLimitError, match=r"deadline|being cancelled"):
-                request(instance, "ok", timeout=0.1)
+                request(runtime, "ok", timeout=0.1)
             assert monotonic() - started < 1
 
-        assert instance.start_entered.wait(timeout=1)
-        assert instance.start_calls == 1
+        assert runtime.start_entered.wait(timeout=1)
+        assert runtime.start_spy.call_count == 1
 
-        instance.start_gate.set()
-        _wait_until(lambda: bool(instance.spawned), timeout=2)
-        late_process = instance.spawned[0]
-        _wait_until(lambda: late_process.poll() is not None, timeout=2)
-        _wait_until(lambda: instance._starting is None, timeout=2)
-
-        assert request(instance, "ok")["width_px"] == 20
-        assert instance.start_calls == 2
+        runtime.start_gate.set()
+        _assert_start_recovers(runtime)
     finally:
-        instance.start_gate.set()
+        runtime.start_gate.set()
+
+
+def _assert_start_recovers(runtime: FaultyRuntime) -> None:
+    runtime.wait_for_reclamation()
+    _wait_until(lambda: runtime._starting is None, timeout=2)
+    assert request(runtime, "ok")["width_px"] == 20
+    assert runtime.start_spy.call_count == 2
 
 
 def test_close_interrupts_delayed_start_and_reclaims_the_late_process(
-    runtime: ProcessRuntime,
+    runtime: FaultyRuntime,
 ) -> None:
-    instance = cast(Any, runtime)
-    instance.start_gate = Event()
-    with ThreadPoolExecutor(max_workers=1) as pool:
-        result = pool.submit(request, instance, "ok", 10)
-        assert instance.start_entered.wait(timeout=1)
-        started = monotonic()
-        instance.close()
-        with pytest.raises(MathRuntimeError, match="closed"):
-            result.result(timeout=2)
-        assert monotonic() - started < 2
-
-        instance.start_gate.set()
-        _wait_until(lambda: bool(instance.spawned), timeout=2)
-        late_process = instance.spawned[0]
-        _wait_until(lambda: late_process.poll() is not None, timeout=2)
+    runtime.start_gate = Event()
+    _close_during_start(runtime, runtime.start_entered, runtime.start_gate)
 
 
 def test_close_during_ready_start_reclaims_the_unaccepted_process(
-    runtime: ProcessRuntime,
+    runtime: FaultyRuntime,
 ) -> None:
-    instance = cast(Any, runtime)
-    instance.ready_gate = Event()
+    runtime.ready_gate = Event()
+    _close_during_start(runtime, runtime.ready_entered, runtime.ready_gate)
+
+
+def _close_during_start(runtime: FaultyRuntime, entered: Event, gate: Event) -> None:
     with ThreadPoolExecutor(max_workers=1) as pool:
-        result = pool.submit(request, instance, "ok", 10)
-        assert instance.ready_entered.wait(timeout=1)
+        result = pool.submit(request, runtime, "ok", 10)
+        assert entered.wait(timeout=1)
         started = monotonic()
-        instance.close()
+        runtime.close()
         with pytest.raises(MathRuntimeError, match="closed"):
             result.result(timeout=2)
         assert monotonic() - started < 2
 
-        instance.ready_gate.set()
-        _wait_until(lambda: bool(instance.spawned), timeout=2)
-        late_process = instance.spawned[0]
-        _wait_until(lambda: late_process.poll() is not None, timeout=2)
+        gate.set()
+        runtime.wait_for_reclamation()
 
 
 def test_keyboard_interrupt_abandons_a_pending_start(
-    runtime: ProcessRuntime,
+    runtime: FaultyRuntime,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from takumi_py.math import _process
 
-    instance = cast(Any, runtime)
-    instance.start_gate = Event()
+    runtime.start_gate = Event()
     original_wait = _process._StartAttempt.wait
 
     def interrupt(_attempt: object, _deadline: float) -> None:
@@ -253,24 +307,19 @@ def test_keyboard_interrupt_abandons_a_pending_start(
     monkeypatch.setattr(_process._StartAttempt, "wait", interrupt)
     try:
         with pytest.raises(KeyboardInterrupt):
-            request(instance, "ok", timeout=2)
-        assert instance.start_entered.wait(timeout=1)
-        assert instance._starting is not None
+            request(runtime, "ok", timeout=2)
+        assert runtime.start_entered.wait(timeout=1)
+        assert runtime._starting is not None
 
         monkeypatch.setattr(_process._StartAttempt, "wait", original_wait)
         with pytest.raises(MathLimitError, match="being cancelled"):
-            request(instance, "ok", timeout=2)
-        assert instance.start_calls == 1
+            request(runtime, "ok", timeout=2)
+        assert runtime.start_spy.call_count == 1
 
-        instance.start_gate.set()
-        _wait_until(lambda: bool(instance.spawned), timeout=2)
-        late_process = instance.spawned[0]
-        _wait_until(lambda: late_process.poll() is not None, timeout=2)
-        _wait_until(lambda: instance._starting is None, timeout=2)
-        assert request(instance, "ok")["width_px"] == 20
-        assert instance.start_calls == 2
+        runtime.start_gate.set()
+        _assert_start_recovers(runtime)
     finally:
-        instance.start_gate.set()
+        runtime.start_gate.set()
 
 
 def test_abandon_start_cannot_leave_a_finished_attempt_as_a_tombstone(
@@ -279,9 +328,8 @@ def test_abandon_start_cannot_leave_a_finished_attempt_as_a_tombstone(
 ) -> None:
     from takumi_py.math import _process
 
-    instance = cast(Any, runtime)
     attempt = _process._StartAttempt()
-    instance._starting = attempt
+    runtime._starting = attempt
     original_cancel = attempt.cancel
 
     def cancel_then_finish_launch() -> subprocess.Popen[bytes] | None:
@@ -291,8 +339,8 @@ def test_abandon_start_cannot_leave_a_finished_attempt_as_a_tombstone(
 
     monkeypatch.setattr(attempt, "cancel", cancel_then_finish_launch)
 
-    assert instance._abandon_start(attempt) is None
-    assert instance._starting is None
+    assert runtime._abandon_start(attempt) is None
+    assert runtime._starting is None
 
 
 @pytest.mark.parametrize(
@@ -329,6 +377,7 @@ def test_abandon_start_cannot_leave_a_finished_attempt_as_a_tombstone(
 )
 def test_start_scrubs_process_environment_except_linux_gcompat(
     monkeypatch: pytest.MonkeyPatch,
+    mocker: MockerFixture,
     platform: str,
     preload: str | None,
     expected_preload: str | None,
@@ -349,8 +398,7 @@ def test_start_scrubs_process_environment_except_linux_gcompat(
         monkeypatch.setenv(name, f"unsafe-{name.lower()}")
     monkeypatch.setenv("TAKUMI_MATH_ORDINARY_ENV", "inherited")
     monkeypatch.setattr(_process.sys, "platform", platform)
-    popen = Mock()
-    monkeypatch.setattr(_process.subprocess, "Popen", popen)
+    popen = mocker.patch.object(_process.subprocess, "Popen")
 
     ProcessRuntime("unused")._start()
 
@@ -381,7 +429,7 @@ def test_stopping_a_process_is_idempotent_under_concurrency() -> None:
         stdout=subprocess.PIPE,
     )
     with ThreadPoolExecutor(max_workers=4) as pool:
-        list(pool.map(lambda _: _stop(process), range(4)))
+        list(pool.map(_stop, repeat(process, 4)))
 
     assert process.poll() is not None
     assert process.stdin is not None and process.stdin.closed

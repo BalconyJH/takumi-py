@@ -3,13 +3,14 @@ from __future__ import annotations
 from importlib.util import find_spec
 from math import ceil
 from time import monotonic
-from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 import pytest
+from pytest_mock import MockerFixture
 
 from takumi_py import Document, LayoutOptions, RasterOptions, Renderer
 from takumi_py.math import (
+    MathBatchError,
     MathLimitError,
     MathLimits,
     MathOptions,
@@ -264,21 +265,38 @@ def test_empty_encoded_character_path_uses_the_minimum_linear_geometry() -> None
     assert b'data-c="FEFF" d=""' in formula.data
 
 
-def test_cache_hits_are_bounded_and_options_are_semantic() -> None:
+def test_cache_hits_are_bounded_and_options_are_semantic(mocker: MockerFixture) -> None:
     limits = MathLimits(cache_entries=2, cache_bytes=200_000)
     with MathTypesetter(limits=limits) as typesetter:
         first = typesetter.typeset("x+y")
         runtime = typesetter._runtime
         assert runtime is not None
-        with patch.object(runtime, "typeset", wraps=runtime.typeset) as typeset_call:
-            assert typesetter.typeset("x+y") is first
-            assert typeset_call.call_count == 0
-            colored = typesetter.typeset("x+y", options=MathOptions(color="red"))
-            assert typeset_call.call_count == 1
-            assert colored.resource_id != first.resource_id
-            assert typesetter.typeset("x").width_px > 0
-            assert typesetter.typeset("y").width_px > 0
+        typeset_call = mocker.spy(runtime, "typeset")
+        assert typesetter.typeset("x+y") is first
+        typeset_call.assert_not_called()
+        colored = typesetter.typeset("x+y", options=MathOptions(color="red"))
+        typeset_call.assert_called_once()
+        assert colored.resource_id != first.resource_id
+        assert typesetter.typeset("x").width_px > 0
+        assert typesetter.typeset("y").width_px > 0
         assert len(typesetter._cache) == limits.cache_entries
+
+
+def test_cache_budget_counts_utf8_tex_and_svg_bytes(mocker: MockerFixture) -> None:
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="8px" height="12px" '
+        'viewBox="0 0 8 12"><path d="M0 0L1 1Z"/></svg>'
+    )
+    mocker.patch(
+        "takumi_py.math.typesetter.ProcessRuntime.typeset",
+        return_value={"svg": svg, "width_px": 8, "height_px": 12, "depth_px": 0},
+    )
+    limits = MathLimits(cache_bytes=len(svg.encode()) + 1)
+    with MathTypesetter(limits=limits) as typesetter:
+        exact_fit = typesetter.typeset("x")
+        oversized = typesetter.typeset("π")
+        assert typesetter.typeset("π") is not oversized
+        assert typesetter.typeset("x") is exact_fit
 
 
 def test_batch_preserves_order_deduplicates_and_enforces_limit() -> None:
@@ -289,6 +307,18 @@ def test_batch_preserves_order_deduplicates_and_enforces_limit() -> None:
         assert first.resource_id != third.resource_id
         with pytest.raises(MathLimitError, match="max_batch_size"):
             typesetter.typeset_many(("x", "y", "z", "w"))
+
+
+def test_batch_error_keeps_original_index_and_cause_after_duplicates() -> None:
+    with MathTypesetter() as typesetter, pytest.raises(MathBatchError) as exc:
+        typesetter.typeset_many(("x", "x", " "))
+    assert exc.value.index == 2
+    assert isinstance(exc.value.__cause__, MathValidationError)
+
+
+def test_batch_rejects_a_single_string() -> None:
+    with MathTypesetter() as typesetter, pytest.raises(TypeError, match="expressions"):
+        typesetter.typeset_many("x+y")
 
 
 def test_current_color_and_explicit_color_are_distinct() -> None:
@@ -325,17 +355,17 @@ def test_wall_clock_limit_rejects_cold_start_and_does_not_hang() -> None:
         typesetter.close()
 
 
-def test_typesetter_keeps_runtime_responsibility_for_limit_cleanup() -> None:
+def test_typesetter_keeps_runtime_responsibility_for_limit_cleanup(
+    mocker: MockerFixture,
+) -> None:
     with MathTypesetter() as typesetter:
-        with (
-            patch.object(
-                typesetter,
-                "_typeset_uncached",
-                side_effect=MathLimitError("execution deadline"),
-            ),
-            patch.object(typesetter, "_discard_after_failure") as discard,
-            pytest.raises(MathLimitError, match="deadline"),
-        ):
+        mocker.patch.object(
+            typesetter,
+            "_typeset_uncached",
+            side_effect=MathLimitError("execution deadline"),
+        )
+        discard = mocker.patch.object(typesetter, "_discard_after_failure")
+        with pytest.raises(MathLimitError, match="deadline"):
             typesetter.typeset("x")
 
         discard.assert_not_called()
@@ -363,6 +393,27 @@ def test_cjk_path_only_boundary_and_html_escaping() -> None:
         assert f'width="{formula.width_px:.17g}"' in html
         with pytest.raises(MathValidationError):
             typesetter.typeset(r"\text{中文}")
+
+
+@pytest.mark.parametrize(
+    ("tex", "message"),
+    [
+        ("abc", "2-byte input limit"),
+        ("πx", "2-byte input limit"),
+        ("\ud800", "valid Unicode"),
+        ("x\x7f", "control character"),
+    ],
+)
+def test_invalid_tex_is_rejected_before_starting_worker(
+    tex: str, message: str, mocker: MockerFixture
+) -> None:
+    runtime = mocker.patch("takumi_py.math.typesetter.ProcessRuntime")
+    with (
+        MathTypesetter(limits=MathLimits(max_input_bytes=2)) as typesetter,
+        pytest.raises(MathValidationError, match=message),
+    ):
+        typesetter.typeset(tex)
+    runtime.assert_not_called()
 
 
 @pytest.mark.parametrize("tex", ["", " ", "\t\n"])

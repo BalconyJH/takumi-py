@@ -10,9 +10,10 @@ import subprocess
 import sys
 from threading import Condition, Lock, RLock, Thread
 from time import monotonic
-from typing import Any
+from typing import cast
 from weakref import WeakKeyDictionary, WeakSet
 
+from takumi_py.math._protocol import TypesetRequest, TypesetResult
 from takumi_py.math.errors import (
     MathError,
     MathLimitError,
@@ -134,7 +135,7 @@ class ProcessRuntime:
         timeout_sec: float,
         memory_limit_bytes: int,
         max_svg_bytes: int,
-    ) -> dict[str, object]:
+    ) -> TypesetResult:
         """Execute one request under a wall-clock deadline, including startup."""
         if not math.isfinite(timeout_sec) or timeout_sec <= 0:
             raise MathLimitError("timeout_sec must be finite and positive")
@@ -152,7 +153,7 @@ class ProcessRuntime:
                 if self._closed:
                     raise MathRuntimeError("math runtime is closed")
             process = self._get_process(deadline)
-            request = {
+            request: TypesetRequest = {
                 "op": "typeset",
                 "bundle_path": self._bundle_path,
                 "tex": tex,
@@ -191,8 +192,8 @@ class ProcessRuntime:
                     "math worker exited or exceeded its response budget"
                 )
             try:
-                reply: Any = json.loads(response)
-            except (ValueError, UnicodeError) as error:
+                reply: object = json.loads(response)
+            except ValueError as error:
                 raise MathRuntimeError("math worker returned invalid JSON") from error
             if not isinstance(reply, dict) or type(reply.get("ok")) is not bool:
                 raise MathRuntimeError("math worker returned an invalid response")
@@ -203,13 +204,16 @@ class ProcessRuntime:
                 if error_type is None or not isinstance(message, str):
                     raise MathRuntimeError("math worker returned an invalid error")
                 raise error_type(message[:4096])
-            result = reply.get("result")
-            if not isinstance(result, dict) or not isinstance(result.get("svg"), str):
+            result: object = reply.get("result")
+            if not isinstance(result, dict):
                 raise MathRuntimeError("math worker returned an invalid formula")
-            if len(result["svg"].encode("utf-8")) > max_svg_bytes:
+            svg: object = result.get("svg")
+            if not isinstance(svg, str):
+                raise MathRuntimeError("math worker returned an invalid formula")
+            if len(svg.encode("utf-8")) > max_svg_bytes:
                 raise MathLimitError("math worker SVG exceeds the output byte budget")
             for name in ("width_px", "height_px", "depth_px"):
-                value = result.get(name)
+                value: object = result.get(name)
                 if (
                     isinstance(value, bool)
                     or not isinstance(value, (int, float))
@@ -217,7 +221,7 @@ class ProcessRuntime:
                     or not math.isfinite(value)
                 ):
                     raise MathRuntimeError("math worker returned invalid geometry")
-            return result
+            return cast(TypesetResult, result)
         except BaseException:
             if process is not None:
                 self._discard(process)

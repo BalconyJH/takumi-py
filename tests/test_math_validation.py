@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+from pathlib import Path
 import subprocess
 import sys
 from threading import TIMEOUT_MAX
 
 import pytest
+from pytest_mock import MockerFixture
 
 from takumi_py import TakumiError
+from takumi_py.math import MathOptions, MathRuntimeUnavailableError, MathTypesetter
 from takumi_py.math._validation import (
     MAX_TEX_NESTING_DEPTH,
     validate_color,
@@ -48,6 +51,44 @@ def validate(data: bytes, **kwargs: int) -> bytes:
 
 def test_math_error_integrates_with_takumi_errors() -> None:
     assert issubclass(MathError, TakumiError)
+
+
+@pytest.mark.parametrize(
+    ("manifest", "detail"),
+    [
+        ("{", "unavailable"),
+        ('{"schema_version": 2}', "invalid"),
+        ('{"schema_version": 1}', "incomplete"),
+        ('{"schema_version": 1, "bundle": {}, "runtime": {}}', "does not match"),
+    ],
+)
+def test_typesetter_rejects_damaged_package_before_worker_launch(
+    mocker: MockerFixture, tmp_path: Path, manifest: str, detail: str
+) -> None:
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    (assets / "manifest.json").write_text(manifest, encoding="utf-8")
+    (assets / "mathjax.bundle.js").write_bytes(b"truncated")
+    mocker.patch("takumi_py.math.typesetter.resources.files", return_value=tmp_path)
+    with pytest.raises(MathRuntimeUnavailableError, match=detail):
+        MathTypesetter()
+
+
+def test_math_options_reject_invalid_geometry_and_color() -> None:
+    with pytest.raises(MathValidationError, match="ex_ratio"):
+        MathOptions(ex_ratio=0)
+    with pytest.raises(MathValidationError, match="font_size_px"):
+        MathOptions(font_size_px=float("inf"))
+    with pytest.raises(MathValidationError, match="color"):
+        MathOptions(color="   ")
+
+
+def test_zero_limits_can_disable_caching_but_not_the_input_budget() -> None:
+    MathLimits(cache_bytes=0, cache_entries=0)
+    with pytest.raises(ValueError, match="cache_bytes"):
+        MathLimits(cache_bytes=-1)
+    with pytest.raises(ValueError, match="max_input_bytes"):
+        MathLimits(max_input_bytes=0)
 
 
 def test_math_limits_cannot_exceed_validated_svg_byte_cap() -> None:
@@ -93,6 +134,15 @@ def test_svg_requires_view_box() -> None:
         validate(svg(root_attributes={}))
 
 
+@pytest.mark.parametrize(
+    "view_box",
+    ["0 0 10", "0 0 0 12", "0 0 10 -1", "NaN 0 10 12", "0 0 1e39 12"],
+)
+def test_svg_rejects_invalid_view_box_geometry(view_box: str) -> None:
+    with pytest.raises(MathValidationError, match="viewBox"):
+        validate(svg(root_attributes={"viewBox": view_box}))
+
+
 def test_every_element_must_use_svg_namespace() -> None:
     data = svg('<x:g xmlns:x="urn:not-svg"><path d="M0 0L1 1Z"/></x:g>')
 
@@ -113,6 +163,15 @@ def test_transform_functions_may_be_separated_by_whitespace_or_commas() -> None:
     data = svg('<g transform="translate(1 2), scale(1.02)\n rotate(30) skewX(2)"/>')
 
     assert validate(data) == data
+
+
+@pytest.mark.parametrize(
+    "transform",
+    ["   ", "scale(1) garbage", "skew(2)", "rotate(30 1)", "translate(1e39)"],
+)
+def test_svg_rejects_invalid_transforms(transform: str) -> None:
+    with pytest.raises(MathValidationError, match="transform"):
+        validate(svg(f'<g transform="{transform}"/>'))
 
 
 def test_close_path_cannot_be_followed_by_implicit_arguments() -> None:
@@ -146,9 +205,27 @@ def test_close_path_can_be_followed_by_a_new_command() -> None:
     assert validate(data) == data
 
 
-def test_path_command_without_arguments_is_rejected() -> None:
-    with pytest.raises(MathValidationError, match="missing arguments"):
-        validate(svg('<path d="M0 0L"/>'))
+def test_path_accepts_implicit_lines_and_binary_arc_flags() -> None:
+    data = svg('<path d="M0 0 1 1 A2 2 0 0 1 3 3"/>')
+
+    assert validate(data) == data
+
+
+@pytest.mark.parametrize(
+    ("path", "message"),
+    [
+        ("0 0", "missing a command"),
+        ("L0 0", "moveto"),
+        ("M0 0L", "missing arguments"),
+        ("M0 0 1", "invalid argument"),
+        ("M0 1e39", "f32 range"),
+        ("M0 0 A2 2 0 2 1 3 3", "arc flags"),
+        ("M0 0 A2 2 0 0 -1 3 3", "arc flags"),
+    ],
+)
+def test_svg_rejects_invalid_path_data(path: str, message: str) -> None:
+    with pytest.raises(MathValidationError, match=message):
+        validate(svg(f'<path d="{path}"/>'))
 
 
 @pytest.mark.parametrize(
