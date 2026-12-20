@@ -22,7 +22,7 @@ use pyo3::{prelude::*, types::PyModule};
 
 #[pyfunction]
 fn set_glyph_cache_max_bytes(max_bytes: usize) {
-  takumi_core::resources::glyph_cache::set_glyph_cache_max_bytes(max_bytes);
+  takumi_bindings_common::renderer::set_default_glyph_mode(max_bytes as f64);
 }
 
 #[pymodule]

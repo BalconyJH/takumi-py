@@ -18,7 +18,11 @@ from takumi_py.template import render_template_to_document, render_template_to_h
 GEIST_FONT = Path("takumilib/assets/fonts/geist/Geist[wght].woff2")
 
 
-def test_template_renderer_loads_template_dir(tmp_path) -> None:
+def _reverse(value: str) -> str:
+    return value[::-1]
+
+
+def test_template_renderer_loads_template_dir(tmp_path: Path) -> None:
     template = tmp_path / "card.html.jinja"
     template.write_text(
         """
@@ -50,7 +54,7 @@ def test_template_renderer_loads_template_dir(tmp_path) -> None:
     assert png.startswith(b"\x89PNG")
 
 
-def test_template_renderer_with_filters(tmp_path):
+def test_template_renderer_with_filters(tmp_path: Path) -> None:
     template = tmp_path / "card.html.jinja"
     template.write_text(
         """
@@ -113,7 +117,7 @@ def test_template_renderer_accepts_full_jinja_environment() -> None:
 
     template_renderer = TemplateRenderer(
         environment=environment,
-        filters={"reverse": lambda value: value[::-1]},
+        filters={"reverse": _reverse},
     )
     png = template_renderer.render(
         "card.html.jinja",
@@ -152,7 +156,7 @@ def test_render_template_to_document_snapshots_document_inputs() -> None:
         "card.html.jinja",
         {"title": "Hello"},
         environment=environment,
-        filters={"reverse": lambda value: value[::-1]},
+        filters={"reverse": _reverse},
         resources=ResourceSet(resources),
         stylesheets=stylesheets,
         html_options=HtmlOptions(presets="none"),
@@ -213,7 +217,7 @@ def test_template_document_compiles_embedded_style_elements() -> None:
     assert (measured.width, measured.height) == (36, 18)
 
 
-def test_template_renderer_rejects_ambiguous_environment_source(tmp_path) -> None:
+def test_template_renderer_rejects_ambiguous_environment_source(tmp_path: Path) -> None:
     environment = Environment(
         loader=DictLoader({"card.html.jinja": "Hello"}),
         autoescape=True,
@@ -237,7 +241,7 @@ def test_template_renderer_rejects_ambiguous_environment_source(tmp_path) -> Non
         )
 
 
-def test_template_renderer_accepts_configured_renderer(tmp_path) -> None:
+def test_template_renderer_accepts_configured_renderer(tmp_path: Path) -> None:
     template = tmp_path / "card.html.jinja"
     template.write_text(
         '<div class="card">{{ title }}</div>',

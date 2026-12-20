@@ -2,13 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, TypeAlias
+from typing import TypeAlias
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from takumi_py.document import Document, ResourceSet
 from takumi_py.options import (
     UNSET,
+    ColorScheme,
     DitheringAlgorithm,
     HtmlOptions,
     ImageOutputFormat,
@@ -17,11 +18,9 @@ from takumi_py.options import (
     RenderOptions,
     UnsetType,
 )
+from takumi_py.renderer import Renderer
 
-if TYPE_CHECKING:
-    from takumi_py.renderer import Renderer
-
-Filter: TypeAlias = Callable[..., Any]
+Filter: TypeAlias = Callable[..., object]
 __all__ = [
     "Filter",
     "TemplateRenderer",
@@ -182,12 +181,12 @@ class TemplateRenderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> bytes:
         html = self._environment.get_template(template_name).render(**context)
         renderer = self._renderer
         if renderer is None:
-            from takumi_py.renderer import Renderer
-
             renderer = self._renderer = Renderer()
         return renderer.render_html(
             html,
@@ -208,4 +207,6 @@ class TemplateRenderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )

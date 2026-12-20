@@ -12,14 +12,14 @@ use takumi::{
   },
   render, render_svg, write_animation,
 };
-use takumi_bindings_common::font_cache::FontCache;
-use takumi_core::resources::image::ResourceCache;
+use takumi_core::Cache;
 
 use pyo3::PyResult;
 
 use crate::{
   encode::{AnimationEncoder, ImageEncoding, animation_error},
   errors::RenderError,
+  fonts::FontCache,
   images::{self, ImageInput, ImageMap},
   settings::RenderSettings,
 };
@@ -30,7 +30,7 @@ pub(crate) struct Resources {
   pub(crate) fonts: Arc<RwLock<Fonts>>,
   /// What each registration added, and the budget that releases unpinned fonts.
   pub(crate) font_cache: Arc<Mutex<FontCache>>,
-  pub(crate) resource_cache: ResourceCache,
+  pub(crate) resource_cache: Cache,
 }
 
 impl Resources {
@@ -112,7 +112,9 @@ impl Resources {
     render_svg(
       SvgOptions::builder()
         .viewport(settings.svg_viewport())
+        .cache(self.resource_cache.clone())
         .images(images)
+        .grapheme_images(settings.grapheme_images.clone())
         .stylesheet(stylesheet)
         .time_ms(settings.time_ms)
         .node(node)
@@ -213,7 +215,8 @@ impl Resources {
       .viewport(settings.viewport())
       .draw_debug_border(settings.draw_debug_border)
       .images(images)
-      .resource_cache(self.resource_cache.clone())
+      .grapheme_images(settings.grapheme_images.clone())
+      .cache(self.resource_cache.clone())
       .stylesheet(stylesheet)
       .time_ms(time_ms)
       .dithering(settings.dithering.into())

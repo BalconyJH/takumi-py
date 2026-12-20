@@ -104,3 +104,20 @@ def test_measure_supports_a_document_at_the_full_node_depth() -> None:
 
     assert measured.width > 0
     assert measured.height > 0
+
+
+@pytest.mark.parametrize("source", [42, {"data": b"missing dimensions"}])
+def test_validate_node_reports_invalid_image_sources(source: object) -> None:
+    with pytest.raises(NodeValidationError):
+        validate_node({"type": "image", "src": source})
+
+
+def test_validate_node_checks_depth_when_reusing_a_subtree() -> None:
+    shared = _nested_containers(2)
+    node: dict[str, object] = shared
+    for _ in range(510):
+        node = {"type": "container", "children": [node]}
+
+    # The shared subtree fits on the first path, but the second is 513 levels.
+    with pytest.raises(NodeValidationError, match="deeper than 512"):
+        validate_node({"type": "container", "children": [shared, node]})

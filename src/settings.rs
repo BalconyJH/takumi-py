@@ -3,7 +3,9 @@
 use std::sync::Arc;
 
 use pyo3::{Bound, PyAny, PyResult, exceptions::PyValueError, types::PyAnyMethods};
-use takumi::prelude::{FontFamily, Lang, Viewport};
+use std::collections::HashMap;
+use takumi::prelude::{ColorScheme, FontFamily, Lang, Viewport};
+use takumi_core::layout::inline::GraphemeImages;
 
 use crate::{
   images::{ImageInput, read_resources},
@@ -22,6 +24,8 @@ pub(crate) struct RenderSettings {
   pub(crate) dithering: DitheringAlgorithm,
   pub(crate) images: Arc<[ImageInput]>,
   font_families: Option<Vec<String>>,
+  color_scheme: ColorScheme,
+  pub(crate) grapheme_images: GraphemeImages,
   pub(crate) lang: Option<Lang>,
   pub(crate) failed_font_files: Vec<String>,
 }
@@ -57,6 +61,18 @@ impl RenderSettings {
       font_families: attr(settings, "font_families")?,
       lang,
       failed_font_files: attr(settings, "failed_font_files")?,
+      color_scheme: match attr::<String>(settings, "color_scheme")?.as_str() {
+        "light" => ColorScheme::Light,
+        "dark" => ColorScheme::Dark,
+        other => {
+          return Err(PyValueError::new_err(format!(
+            "color_scheme must be 'light' or 'dark', got {other:?}"
+          )));
+        }
+      },
+      grapheme_images: attr::<HashMap<String, String>>(settings, "grapheme_images")?
+        .into_iter()
+        .collect(),
     })
   }
 
@@ -68,7 +84,9 @@ impl RenderSettings {
 
   /// SVG output has no device pixel ratio.
   pub(crate) fn svg_viewport(&self) -> Viewport {
-    Viewport::new((self.width, self.height)).with_font_size(self.font_size)
+    Viewport::new((self.width, self.height))
+      .with_font_size(self.font_size)
+      .with_color_scheme(self.color_scheme)
   }
 
   pub(crate) fn font_family(&self) -> Option<FontFamily> {

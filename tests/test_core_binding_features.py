@@ -192,7 +192,7 @@ def test_raw_rgba_image_source_can_be_rendered() -> None:
 
 
 def test_raw_rgba_image_source_rejects_mismatched_buffer_length() -> None:
-    with pytest.raises(NodeDecodeError, match="ImageSourceInput"):
+    with pytest.raises(NodeDecodeError, match="buffer size does not match"):
         Renderer().compile_node(
             {
                 "type": "image",
@@ -982,3 +982,49 @@ def test_deprecation_warnings_point_at_the_caller() -> None:
         FontResource(data=GEIST_FONT.read_bytes(), subset_of="Geist")
 
     assert [Path(warning.filename) for warning in caught] == [Path(__file__)] * 3
+
+
+def test_grapheme_images_replace_a_whole_cluster_for_one_render() -> None:
+    renderer = Renderer()
+    html = "<div>👩‍💻</div>"
+    options = RenderOptions(
+        width=48,
+        height=32,
+        format="raw",
+        images=[ImageResource("icon", SVG_1X1)],
+        grapheme_images={"👩‍💻": "icon"},
+    )
+    red = bytes((255, 0, 0, 255))
+    raw = renderer.render_html(html, options=options)
+    assert raw.count(red) > 50
+    assert red not in renderer.render_html(html, options=options, grapheme_images=None)
+
+
+def test_cache_stats_track_reuse_and_respect_disabled_cache() -> None:
+    renderer = Renderer()
+    options = RenderOptions(width=16, height=16, images=[ImageResource("dot", SVG_1X1)])
+    html = '<img src="dot" width="16" height="16">'
+    renderer.render_html(html, options=options)
+    first = renderer.cache_stats()
+    renderer.render_html(html, options=options)
+    second = renderer.cache_stats()
+    assert second["images"]["hits"] > first["images"]["hits"]
+    assert second["memory"]["high"] >= second["memory"]["current"] > 0
+    disabled = Renderer(cache_max_bytes=0)
+    disabled.render_html(html, options=options)
+    assert disabled.cache_stats()["memory"]["current"] == 0
+
+
+def test_glyph_cache_switch_only_affects_new_renderers() -> None:
+    set_glyph_cache_max_bytes(0)
+    try:
+        disabled = Renderer()
+    finally:
+        set_glyph_cache_max_bytes(1)
+    enabled = Renderer()
+    for renderer in (disabled, enabled):
+        for _ in range(2):
+            renderer.render_html("<div>Hello!</div>", width=120, height=40)
+    assert disabled.cache_stats()["glyphs"]["current"] == 0
+    assert enabled.cache_stats()["glyphs"]["current"] > 1
+    assert enabled.cache_stats()["glyphs"]["hits"] > 0

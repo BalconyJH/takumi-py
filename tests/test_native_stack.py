@@ -375,45 +375,58 @@ def exercise_cycle_cleanup() -> None:
 
 
 def exercise_structured_values() -> None:
-    accepted = nested_calc(21)
-
-    mark("inline-21")
-    _core.compile_node({"type": "container", "style": {"width": accepted}})
-
-    mark("keyframes-21")
-    _core.compile_keyframes(
+    renderer = Renderer(load_default_fonts=False)
+    base = _core.compile_stylesheet(".box { width: 2px; }")
+    animated = _core.compile_node(
         {
-            "same": {
-                "from": {"width": accepted},
-                "to": {"width": accepted},
-            }
+            "type": "container",
+            "className": "box",
+            "style": {"animation": "same 1s both"},
         }
     )
 
-    too_deep = nested_calc(60)
+    # cssparser allows 75 nested blocks. A valid calc resolves to zero,
+    # distinct from both the stylesheet width and the available width.
+    baseline = renderer.measure_compiled(
+        animated, stylesheets=[base], width=3, height=2, time_ms=0
+    )
+    assert baseline.width == 2
 
-    mark("inline-60")
-    try:
-        _core.compile_node({"type": "container", "style": {"width": too_deep}})
-    except NodeDecodeError:
-        pass
-    else:
-        raise AssertionError("over-deep inline calc unexpectedly compiled")
-
-    mark("keyframes-60")
-    try:
-        _core.compile_keyframes(
+    for depth in (21, 60, 75, 76):
+        width = nested_calc(depth)
+        mark(f"inline-{depth}")
+        node = _core.compile_node(
             {
-                "same": {
-                    "from": {"width": too_deep},
-                    "to": {"width": too_deep},
-                }
+                "type": "container",
+                "className": "box",
+                "style": {"width": width, "height": "1px"},
             }
         )
-    except StyleSheetError:
-        pass
-    else:
-        raise AssertionError("over-deep keyframe calc unexpectedly compiled")
+        measured = renderer.measure_compiled(
+            node, stylesheets=[base], width=3, height=2
+        )
+        # The over-limit inline value is deferred, then computes as unset.
+        assert (measured.width, measured.height) == (3 if depth > 75 else 0, 1)
+
+        mark(f"keyframes-{depth}")
+        frames = {"same": {"from": {"width": width}, "to": {"width": width}}}
+        if depth > 75:
+            # Structured keyframes must serialize as a complete CSS declaration.
+            try:
+                _core.compile_keyframes(frames)
+            except StyleSheetError as error:
+                assert str(error) == (
+                    "structured keyframe contains an invalid CSS declaration"
+                )
+            else:
+                raise AssertionError("over-deep keyframe calc unexpectedly compiled")
+            continue
+
+        sheet = _core.compile_keyframes(frames)
+        measured = renderer.measure_compiled(
+            animated, stylesheets=[base, sheet], width=3, height=2, time_ms=0
+        )
+        assert measured.width == 0
 
     mark("complete")
 
@@ -493,7 +506,7 @@ def exercise_nested_css() -> None:
     try:
         _core.compile_stylesheet(too_deep)
     except StyleSheetError as error:
-        assert "TooManyNestedBlocks" in str(error)
+        assert "nesting block limit reached" in str(error)
     else:
         raise AssertionError("CSS beyond cssparser's nesting limit unexpectedly parsed")
 

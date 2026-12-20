@@ -3,7 +3,13 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass, field
-from typing import Any, Generic, TypeVar, cast
+import sys
+from typing import Generic, Self, TypeVar, cast
+
+if sys.version_info >= (3, 12):
+    from collections.abc import Buffer
+else:
+    from typing_extensions import Buffer
 
 from takumi_py import _core
 from takumi_py.exceptions import NodeValidationError, ResourceError
@@ -24,7 +30,7 @@ __all__ = [
     "compile_document",
 ]
 
-NodeT = TypeVar("NodeT")
+NodeT_co = TypeVar("NodeT_co", covariant=True)
 _DEFAULT_NODE_DEPTH_LIMIT = 512
 # A node level is two structural levels in the snapshot: its mapping and its
 # children sequence. Keep enough headroom for nested style metadata while
@@ -104,7 +110,7 @@ _EMPTY_RESOURCES = ResourceSet()
 
 
 @dataclass(frozen=True, slots=True, init=False)
-class Fragment(Generic[NodeT]):
+class Fragment(Generic[NodeT_co]):
     """A node fragment that carries image resources for composition.
 
     A ``Document`` expands fragments wherever they occur and merges their
@@ -115,25 +121,25 @@ class Fragment(Generic[NodeT]):
         resources: Image resources owned by the fragment.
     """
 
-    _node: NodeT
+    _node: NodeT_co
     resources: ResourceSet
 
     def __init__(
         self,
-        node: NodeT,
+        node: NodeT_co,
         resources: ResourceSet | Iterable[ImageResourceInput] = _EMPTY_RESOURCES,
     ) -> None:
         object.__setattr__(
             self,
             "_node",
-            cast(NodeT, _snapshot_value_checked(node, allow_opaque=True)),
+            cast(NodeT_co, _snapshot_value_checked(node, allow_opaque=True)),
         )
         object.__setattr__(self, "resources", _resource_set(resources))
 
     @property
-    def node(self) -> NodeT:
+    def node(self) -> NodeT_co:
         """Return a defensive copy of the fragment node."""
-        return cast(NodeT, _snapshot_value_checked(self._node, allow_opaque=True))
+        return cast(NodeT_co, _snapshot_value_checked(self._node, allow_opaque=True))
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -191,12 +197,12 @@ class Document:
     @classmethod
     def from_node(
         cls,
-        node: Fragment[NodeT] | Mapping[str, object],
+        node: Fragment[Mapping[str, object]] | Mapping[str, object],
         *,
         resources: ResourceSet | Iterable[ImageResourceInput] = _EMPTY_RESOURCES,
         stylesheets: Iterable[str] = (),
         keyframes: KeyframesInput | None = None,
-    ) -> Document:
+    ) -> Self:
         """Snapshot a node tree, expanding fragments and collecting resources.
 
         Args:
@@ -217,7 +223,7 @@ class Document:
         snapshot = _snapshot_value_checked(node, resource_images=resource_images)
         if not isinstance(snapshot, dict):
             raise TypeError("node must resolve to a mapping")
-        document = cast(Document, object.__new__(cls))
+        document = object.__new__(cls)
         document._set_snapshot_state(
             node=snapshot,
             html=None,
@@ -237,7 +243,7 @@ class Document:
         stylesheets: Iterable[str] = (),
         keyframes: KeyframesInput | None = None,
         html_options: HtmlOptions | None = None,
-    ) -> Document:
+    ) -> Self:
         """Snapshot HTML and the explicitly supplied document resources.
 
         The HTML is not scanned for formulas, Markdown, image bytes, or resource
@@ -459,8 +465,8 @@ def compile_document(document: Document) -> CompiledDocument:
         _core.compile_stylesheet(css, strict=strict_stylesheet)
         for css in stylesheet_sources
     ]
-    if document._keyframes is not None:
-        compiled_stylesheets.append(_core.compile_keyframes(document.keyframes))
+    if (keyframes := document.keyframes) is not None:
+        compiled_stylesheets.append(_core.compile_keyframes(keyframes))
 
     stylesheets = (
         ()
@@ -488,7 +494,7 @@ def _snapshot_image_data(data: object) -> bytes:
     if isinstance(data, int):
         raise TypeError("image resource data must be bytes-like, not an integer")
     try:
-        return memoryview(cast(Any, data)).tobytes()
+        return memoryview(cast(Buffer, data)).tobytes()
     except (TypeError, ValueError) as error:
         raise TypeError("image resource data must be bytes-like") from error
 

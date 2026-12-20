@@ -1,6 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
 import struct
-from typing import Any, cast
+from typing import cast
 
 import pytest
 
@@ -60,13 +60,18 @@ def test_raw_pixels_round_trip_without_encoding_or_losing_dimensions() -> None:
     assert rendered.size == image.size
     assert rendered.data == data
     with pytest.raises(AttributeError):
-        cast(Any, image)._native = image._native
+        image.__setattr__("_native", image._native)
 
 
 @pytest.mark.parametrize("width,height", [(0, 1), (1, 0), (-1, 1), (True, 1)])
 def test_raw_bitmap_rejects_invalid_dimensions(width: int, height: int) -> None:
     with pytest.raises(ValueError, match="positive"):
         RasterImage.from_raw(b"\x00" * 4, width=width, height=height)
+
+
+def test_raw_bitmap_requires_byte_data() -> None:
+    with pytest.raises(TypeError, match="data must be bytes"):
+        RasterImage.from_raw(cast(bytes, [0, 0, 0, 255]), width=1, height=1)
 
 
 def test_raw_bitmap_rejects_mismatched_or_overflowing_geometry() -> None:
@@ -83,3 +88,5 @@ def test_encoding_existing_pixels_validates_format_combinations() -> None:
         image.encode("webp", lossless=True, quality=75)
     with pytest.raises(ValueError, match="quality"):
         image.encode("jpeg", quality=101)
+    with pytest.raises(TypeError, match="lossless"):
+        image.encode("webp", lossless=cast(bool, "false"))

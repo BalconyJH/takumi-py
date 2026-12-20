@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import struct
+from typing import cast
 
 import pytest
 
 from takumi_py import (
+    ColorScheme,
     Document,
     Fragment,
     ImageResource,
@@ -21,9 +23,15 @@ SVG = (
 )
 
 
-def test_document_keeps_resources_across_compilation_and_renderers() -> None:
+@pytest.mark.parametrize(
+    ("tag", "pixel", "fill"),
+    [("svg", (255, 0, 0, 255), "#f00"), ("img", (0, 0, 0, 255), "#000")],
+)
+def test_document_keeps_resources_across_compilation_and_renderers(
+    tag: str, pixel: tuple[int, int, int, int], fill: str
+) -> None:
     fragment = Fragment(
-        {"type": "image", "src": "formula", "width": 30, "height": 20},
+        {"type": "image", "tagName": tag, "src": "formula", "width": 30, "height": 20},
         ResourceSet(images=(ImageResource("formula", SVG),)),
     )
     compiled = compile_document(
@@ -43,9 +51,9 @@ def test_document_keeps_resources_across_compilation_and_renderers() -> None:
         compiled, layout=layout, output=RasterOptions(format="raw")
     )
     assert first == second
-    assert bytes((255, 0, 0, 255)) in first
+    assert first == bytes(pixel) * (30 * 20)
     svg = Renderer().render_svg(compiled, layout=layout)
-    assert 'fill="#f00"' in svg
+    assert f'fill="{fill}"' in svg
 
 
 def test_document_canvas_uses_css_pixels_and_scale() -> None:
@@ -118,6 +126,19 @@ def test_document_output_rejects_scaled_dimension_overflow() -> None:
         )
 
 
+def test_document_layout_rejects_invalid_options() -> None:
+    with pytest.raises(ValueError, match="color_scheme"):
+        LayoutOptions(color_scheme=cast(ColorScheme, "system"))
+    with pytest.raises(TypeError, match="grapheme_images"):
+        LayoutOptions(grapheme_images={"⭐": cast(str, 7)})
+    with pytest.raises(ValueError, match="time_ms"):
+        LayoutOptions(time_ms=2**63)
+    with pytest.raises(TypeError, match="font_families"):
+        LayoutOptions(font_families="Geist")
+    with pytest.raises(TypeError, match="failed_font_files"):
+        LayoutOptions(failed_font_files="font.woff")
+
+
 def test_document_layout_copies_font_families() -> None:
     names = ["Geist"]
     options = LayoutOptions(font_families=names)
@@ -133,3 +154,41 @@ def test_legacy_canvas_dimensions_remain_output_pixels() -> None:
         device_pixel_ratio=2,
     )
     assert struct.unpack(">II", png[16:24]) == (40, 30)
+
+
+def test_document_color_scheme_applies_to_needs_measurement_and_rendering() -> None:
+    renderer = Renderer()
+    document = compile_document(
+        Document.from_html(
+            '<div class="card"></div>',
+            stylesheets=[
+                (
+                    ".card {width:1px; height:1px; background:red}"
+                    "@media (prefers-color-scheme:dark) {"
+                    ".card {width:2px; background:blue url(night)} }"
+                )
+            ],
+        )
+    )
+    dark = LayoutOptions(width=None, color_scheme="dark")
+    assert renderer.needs(document, layout=dark).images == ("night",)
+    assert renderer.needs(document).images == ()
+    assert renderer.measure(document, layout=dark).width == 2
+    assert (
+        renderer.render(document, layout=dark, output=RasterOptions(format="raw"))
+        == bytes((0, 0, 255, 255)) * 2
+    )
+    assert 'fill="#00f"' in renderer.render_svg(document, layout=dark)
+
+
+def test_document_grapheme_images_snapshot_resource_names() -> None:
+    icons = {"👩‍💻": "developer"}
+    layout = LayoutOptions(width=48, height=32, grapheme_images=icons)
+    icons.clear()
+    renderer = Renderer()
+    doc = Document.from_html(
+        "<div>👩‍💻</div>",
+        resources=[ImageResource("developer", SVG.replace(b"currentColor", b"red"))],
+    )
+    raw = renderer.render(doc, layout=layout, output=RasterOptions(format="raw"))
+    assert raw.count(bytes((255, 0, 0, 255))) > 50

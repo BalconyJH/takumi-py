@@ -3,14 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import Self
 
 from takumi_py import _core
+from takumi_py.document import Fragment
 from takumi_py.options import ImageOutputFormat
-
-if TYPE_CHECKING:
-    from takumi_py.document import Fragment
-    from takumi_py.types import ImageNode, RawRgbaImage
+from takumi_py.types import ImageNode, RawRgbaImage
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,7 +28,7 @@ class RasterImage:
             raise TypeError("use Renderer.rasterize() or RasterImage.from_raw()")
 
     @classmethod
-    def from_raw(cls, data: bytes, *, width: int, height: int) -> RasterImage:
+    def from_raw(cls, data: bytes, *, width: int, height: int) -> Self:
         """Copy tightly packed straight-alpha RGBA8 pixels into an owned bitmap."""
         for name, value in (("width", width), ("height", height)):
             if (
@@ -115,7 +113,5 @@ class RasterImage:
         node's CSS dimensions explicitly to place a high-resolution bitmap at a
         smaller CSS size. This copies the pixel buffer into the fragment snapshot.
         """
-        from takumi_py.document import Fragment
-
         node: ImageNode = {"type": "image", "src": self.to_raw_source()}
         return Fragment(node)

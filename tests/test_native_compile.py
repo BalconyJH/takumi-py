@@ -1,9 +1,12 @@
+from typing import cast
+
 import pytest
 
 from takumi_py import (
     CompiledNode,
     CompiledStyleSheet,
     ImageResource,
+    KeyframesInput,
     Renderer,
     ResourceError,
     StyleSheetError,
@@ -71,7 +74,7 @@ def test_free_compile_stylesheet_supports_strict_and_lossy_modes() -> None:
 
 def test_compile_keyframes_rejects_unsupported_values_without_crashing() -> None:
     with pytest.raises(StyleSheetError, match="unsupported node input type"):
-        _core.compile_keyframes({"keyframes": {"fade": object()}})
+        _core.compile_keyframes(cast(KeyframesInput, {"keyframes": {"fade": object()}}))
 
 
 def test_compile_keyframes_rejects_cycles() -> None:
@@ -79,7 +82,7 @@ def test_compile_keyframes_rejects_cycles() -> None:
     cyclic["fade"] = cyclic
 
     with pytest.raises(StyleSheetError, match="cycle"):
-        _core.compile_keyframes({"keyframes": cyclic})
+        _core.compile_keyframes(cast(KeyframesInput, {"keyframes": cyclic}))
 
 
 def test_compile_resources_rejects_conflicting_duplicates() -> None:

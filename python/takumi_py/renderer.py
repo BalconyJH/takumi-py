@@ -5,8 +5,13 @@ from dataclasses import dataclass, replace
 import math
 from pathlib import Path
 import sys
-from typing import Any, TypeGuard, TypeVar, cast
+from typing import TypeVar
 from warnings import warn
+
+if sys.version_info >= (3, 13):
+    from typing import TypeIs
+else:
+    from typing_extensions import TypeIs
 
 from takumi_py import _core
 from takumi_py.document import CompiledDocument, Document, compile_document
@@ -15,6 +20,7 @@ from takumi_py.options import (
     UNSET,
     AnimationEncodeOptions,
     AnimationOutputFormat,
+    ColorScheme,
     DitheringAlgorithm,
     FontResourceInput,
     HtmlOptions,
@@ -28,9 +34,9 @@ from takumi_py.options import (
     native_render_settings,
 )
 from takumi_py.raster import RasterImage
-from takumi_py.template import render_template_to_html
 from takumi_py.types import (
     AnimationScene,
+    CacheStats,
     CompiledNode,
     CompiledStyleSheet,
     MeasuredNode,
@@ -59,14 +65,12 @@ class CompiledHtml:
 
 
 def set_glyph_cache_max_bytes(max_bytes: int) -> None:
-    """Set the process-wide glyph cache budget before the first render.
+    """Control glyph caching for subsequently created renderers.
 
     Args:
-        max_bytes: Maximum retained glyph-cache size in bytes. Use ``0`` to
-            disable retention.
-
-    The budget only applies to a glyph cache that has not been used yet, so
-    later calls do not resize it.
+        max_bytes: Use ``0`` to disable glyph caching or a positive value to enable
+            it. Since Takumi 2.23, glyphs share the renderer's ``cache_max_bytes``
+            budget. This setting no longer sets a separate byte limit.
 
     Raises:
         ValueError: If ``max_bytes`` is negative.
@@ -90,7 +94,7 @@ class Renderer:
         """Create a renderer with optional font and cache configuration.
 
         ``cache_max_bytes`` controls the renderer-local resource cache for decoded
-        images, SVG rasters, and related render resources. Pass ``0`` to disable
+        images, SVG rasters, glyphs, and related resources. Pass ``0`` to disable
         retention or ``None`` to use Takumi's default budget.
 
         ``font_cache_max_bytes`` bounds the decoded fonts that ``cache_font()`` keeps.
@@ -276,6 +280,15 @@ class Renderer:
         """Release a supplied CSS font file, so its URL is pending again."""
         return self._native.forget_font_file(url)
 
+    def cache_stats(self) -> CacheStats:
+        """Return a snapshot of this renderer's shared resource cache.
+
+        ``memory`` reports estimated current and peak (``high``) bytes. Both
+        ``images`` and ``glyphs`` report current bytes, hits, misses and evictions.
+        The separate family cache managed by ``cache_font`` is excluded.
+        """
+        return self._native.cache_stats()
+
     def compile_node(
         self,
         node: NodeInput,
@@ -448,6 +461,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> bytes:
         """Render a compiled node to an encoded image or raw RGBA bytes.
 
@@ -473,6 +488,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             Encoded image bytes, or raw RGBA pixels when ``format="raw"``.
@@ -499,6 +516,8 @@ class Renderer:
             keyframes=keyframes,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
         return self._native.render_compiled(
             node,
@@ -524,6 +543,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> MeasuredNode:
         """Measure a compiled node without encoding an image.
 
@@ -546,6 +567,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             An immutable measurement tree with geometry and shaped text runs.
@@ -568,6 +591,8 @@ class Renderer:
             keyframes=keyframes,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
         measured = self._native.measure_compiled(
             node,
@@ -596,6 +621,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
         validate: bool = False,
     ) -> bytes:
         """Compile and render a Python node mapping.
@@ -621,6 +648,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
             validate: Validate and normalize ``node`` in Python before compilation.
 
         Returns:
@@ -653,6 +682,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def measure_node(
@@ -672,6 +703,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
         validate: bool = False,
     ) -> MeasuredNode:
         """Compile and measure a Python node mapping without encoding an image.
@@ -694,6 +727,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
             validate: Validate and normalize ``node`` in Python before compilation.
 
         Returns:
@@ -722,6 +757,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def compile_html(
@@ -771,6 +808,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> bytes:
         """Parse HTML and render it to an encoded image or raw RGBA bytes.
 
@@ -798,6 +837,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             Encoded image bytes, or raw RGBA pixels when ``format="raw"``.
@@ -833,6 +874,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def measure_html(
@@ -853,6 +896,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> MeasuredNode:
         """Parse and measure HTML without encoding an image.
 
@@ -877,6 +922,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             An immutable measurement tree with geometry and shaped text runs.
@@ -909,6 +956,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def render_template(
@@ -934,6 +983,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> bytes:
         """Render a Jinja template through the HTML pipeline.
 
@@ -963,6 +1014,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             Encoded image bytes, or raw RGBA pixels when ``format="raw"``.
@@ -973,6 +1026,8 @@ class Renderer:
             RenderError: If layout or rendering fails.
             UnsupportedFormatError: If the requested output cannot be encoded.
         """
+        from takumi_py.template import render_template_to_html
+
         html = render_template_to_html(
             template_name, context, template_dir=template_dir
         )
@@ -995,6 +1050,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def render_svg_compiled(
@@ -1011,6 +1068,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> str:
         """Render a compiled node as an SVG document.
 
@@ -1030,6 +1089,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             A complete SVG document as Unicode text.
@@ -1048,6 +1109,8 @@ class Renderer:
             keyframes=keyframes,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
         return self._native.render_svg_compiled(
             node,
@@ -1069,6 +1132,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
         validate: bool = False,
     ) -> str:
         """Compile a Python node mapping and render it as SVG.
@@ -1088,6 +1153,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
             validate: Validate and normalize ``node`` in Python before compilation.
 
         Returns:
@@ -1113,6 +1180,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def render_svg_html(
@@ -1130,6 +1199,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> str:
         """Parse HTML and render it as an SVG document.
 
@@ -1151,6 +1222,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             A complete SVG document as Unicode text.
@@ -1179,6 +1252,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def render_svg_template(
@@ -1198,6 +1273,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> str:
         """Render a Jinja template as an SVG document through the HTML pipeline.
 
@@ -1217,6 +1294,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             A complete SVG document as Unicode text.
@@ -1226,6 +1305,8 @@ class Renderer:
             HtmlParseError: If the rendered HTML cannot be parsed.
             RenderError: If layout or SVG generation fails.
         """
+        from takumi_py.template import render_template_to_html
+
         html = render_template_to_html(
             template_name, context, template_dir=template_dir
         )
@@ -1242,6 +1323,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def render_sequence_at_time(
@@ -1264,6 +1347,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
         validate: bool = False,
     ) -> bytes:
         """Render the active scene in a timed sequence at one instant.
@@ -1291,6 +1376,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
             validate: Validate and normalize uncompiled scene nodes in Python.
 
         Returns:
@@ -1318,6 +1405,8 @@ class Renderer:
             keyframes=keyframes,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
         return self._native.render_sequence_at_time_compiled(
             self._compile_animation_scenes(scenes, validate=validate),
@@ -1347,6 +1436,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
         fps: int = 30,
         format: AnimationOutputFormat | UnsetType = UNSET,
         quality: int | UnsetType | None = UNSET,
@@ -1379,6 +1470,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
             fps: Number of frames rendered per second: at most 90 for WebP and
                 APNG and at most 50 for GIF, whose decoders clamp shorter frame
                 delays.
@@ -1416,6 +1509,8 @@ class Renderer:
             keyframes=keyframes,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
         resolved_encode_options = resolve_animation_encode_options(
             encode_options,
@@ -1539,7 +1634,7 @@ class Renderer:
         """Return a compiled node, compiling the input only when necessary."""
         if is_compiled_node(node):
             return node
-        return self.compile_node(cast(NodeInput, node), validate=validate)
+        return self.compile_node(node, validate=validate)
 
 
 def resolve_render_options(
@@ -1559,6 +1654,8 @@ def resolve_render_options(
     keyframes: KeyframesInput | UnsetType | None = UNSET,
     font_families: Sequence[str] | UnsetType | None = UNSET,
     lang: str | UnsetType | None = UNSET,
+    color_scheme: ColorScheme | UnsetType = UNSET,
+    grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
 ) -> RenderOptions:
     """Apply the explicit keyword overrides, those not ``UNSET``, to ``options``."""
     resolved = apply_overrides(
@@ -1577,6 +1674,8 @@ def resolve_render_options(
         keyframes=keyframes,
         font_families=font_families,
         lang=lang,
+        color_scheme=color_scheme,
+        grapheme_images=grapheme_images,
     )
     if resolved.dithering == "floyd-steinberg":
         warn_deprecated(
@@ -1617,10 +1716,10 @@ def apply_overrides(options: _OptionsT, **overrides: object) -> _OptionsT:
     updates = {name: value for name, value in overrides.items() if value is not UNSET}
     if not updates:
         return options
-    return replace(options, **cast(Any, updates))
+    return replace(options, **updates)
 
 
-def is_compiled_node(node: object) -> TypeGuard[CompiledNode]:
+def is_compiled_node(node: object) -> TypeIs[CompiledNode]:
     return isinstance(node, _core.CompiledNode)
 
 
@@ -1658,6 +1757,8 @@ def _document_options(
         time_ms=layout.time_ms,
         font_families=layout.font_families,
         lang=layout.lang,
+        color_scheme=layout.color_scheme,
+        grapheme_images=layout.grapheme_images,
         device_pixel_ratio=output.scale,
         format=output.format,
         quality=output.quality,

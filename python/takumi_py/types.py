@@ -1,8 +1,6 @@
-from __future__ import annotations
-
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, NotRequired, TypeAlias, TypedDict, cast
+from typing import Literal, NotRequired, TypeAlias, TypedDict, cast
 
 import msgspec
 
@@ -14,8 +12,29 @@ CompiledNode: TypeAlias = _core.CompiledNode
 CompiledStyleSheet: TypeAlias = _core.CompiledStyleSheet
 _MAX_NODE_DEPTH = 512
 
-if TYPE_CHECKING:
-    from takumi_py._core import _MeasuredNodeOutput
+
+class CacheMemoryStats(TypedDict):
+    """Estimated current and peak memory use of the shared pool, in bytes."""
+
+    current: int
+    high: int
+
+
+class CacheKindStats(TypedDict):
+    """Retained bytes and cumulative counters for images or glyphs."""
+
+    current: int
+    hits: int
+    misses: int
+    evictions: int
+
+
+class CacheStats(TypedDict):
+    """A snapshot returned by ``Renderer.cache_stats()``."""
+
+    memory: CacheMemoryStats
+    images: CacheKindStats
+    glyphs: CacheKindStats
 
 
 class NodeBase(TypedDict, total=False):
@@ -93,7 +112,7 @@ class ContainerNode(NodeBase):
     """
 
     type: Literal["container"]
-    children: NotRequired[list[Node]]
+    children: NotRequired[list["Node"]]
 
 
 Node: TypeAlias = TextNode | ImageNode | ContainerNode
@@ -150,7 +169,7 @@ class MeasuredNode:
     width: float
     height: float
     transform: tuple[float, float, float, float, float, float]
-    children: tuple[MeasuredNode, ...]
+    children: tuple["MeasuredNode", ...]
     runs: tuple[MeasuredTextRun, ...]
 
 
@@ -293,7 +312,7 @@ def validate_node(node: object) -> Node:
             identities = [id(child) for child in raw_children]
             active.add(identity)
             container_source = dict(source)
-            container_source["children"] = []
+            container_source["children"] = list[object]()
             containers[identity] = msgspec.convert(
                 container_source,
                 type=_ContainerNodeInput,
@@ -309,6 +328,22 @@ def validate_node(node: object) -> Node:
         raise NodeValidationError(
             f"nodes exceed the supported nesting depth of {_MAX_NODE_DEPTH}"
         ) from error
+
+
+class _MeasuredTextRunOutput(TypedDict):
+    text: str
+    x: float
+    y: float
+    width: float
+    height: float
+
+
+class _MeasuredNodeOutput(TypedDict):
+    width: float
+    height: float
+    transform: list[float]
+    children: list["_MeasuredNodeOutput"]
+    runs: list[_MeasuredTextRunOutput]
 
 
 def measured_node_from_mapping(data: _MeasuredNodeOutput) -> MeasuredNode:

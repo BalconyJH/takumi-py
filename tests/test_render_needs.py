@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import cast
 
 import pytest
 
@@ -77,6 +78,15 @@ def test_css_font_files_load_forget_and_failures_are_per_operation() -> None:
     assert renderer.forget_font_file("first.woff2") is True
     assert renderer.forget_font_file("first.woff2") is False
     assert renderer.needs(document).font_files == ("first.woff2",)
+
+
+def test_font_file_rejects_empty_urls_and_non_bytes_before_loading() -> None:
+    renderer = Renderer(load_default_fonts=False)
+    with pytest.raises(ValueError, match="url"):
+        renderer.load_font_file("", b"font")
+    with pytest.raises(TypeError, match="bytes"):
+        renderer.load_font_file("first.woff2", cast(bytes, "not bytes"))
+    assert renderer.needs(font_document()).font_files == ("first.woff2",)
 
 
 def test_failed_font_decoding_does_not_silently_mark_a_url_failed() -> None:

@@ -1,16 +1,23 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
-from typing import TYPE_CHECKING, Final, Literal, TypeAlias, TypedDict
+import sys
+from types import MappingProxyType
+from typing import Final, Generic, Literal, TypeAlias, TypedDict
 from warnings import warn
 
-if TYPE_CHECKING:
-    from takumi_py._core import CompiledResources
+if sys.version_info >= (3, 13):
+    from typing import TypeVar
+else:
+    from typing_extensions import TypeVar
+
+from takumi_py._core import CompiledResources
 
 ImageOutputFormat: TypeAlias = Literal["png", "jpeg", "jpg", "webp", "ico", "raw"]
 AnimationOutputFormat: TypeAlias = Literal["webp", "apng", "gif"]
+ColorScheme: TypeAlias = Literal["light", "dark"]
 DitheringAlgorithm: TypeAlias = Literal["none", "ordered-bayer", "floyd-steinberg"]
 ImageCacheMode: TypeAlias = Literal["auto", "none"]
 HtmlStylePresets: TypeAlias = Literal["chromium", "none"]
@@ -72,20 +79,25 @@ class UnsetType:
 
 UNSET: Final = UnsetType()
 
+ImageBuffer: TypeAlias = bytes | bytearray | memoryview
+_BufferT_co = TypeVar("_BufferT_co", bound=ImageBuffer, default=bytes, covariant=True)
+
 
 @dataclass(frozen=True, slots=True)
-class ImageResource:
+class ImageResource(Generic[_BufferT_co]):
     """Image bytes addressable by an image node's ``src``.
 
     Attributes:
         src: Identifier matched against the image node's ``src``.
-        data: Encoded image bytes, such as PNG, JPEG, WebP, or SVG data.
+        data: Encoded PNG, JPEG, WebP, or SVG data. The generic parameter
+            preserves the input buffer type. A ``ResourceSet`` snapshots it as
+            immutable ``bytes``.
         cache: Whether the renderer may retain the decoded image in its
             renderer-local resource cache.
     """
 
     src: str
-    data: bytes
+    data: _BufferT_co
     cache: ImageCacheMode = "auto"
 
 
@@ -130,7 +142,7 @@ class FontResource:
             )
 
 
-ImageResourceInput: TypeAlias = ImageResource | tuple[str, bytes]
+ImageResourceInput: TypeAlias = ImageResource[ImageBuffer] | tuple[str, ImageBuffer]
 FontResourceInput: TypeAlias = FontResource | bytes
 
 
@@ -176,6 +188,10 @@ class RenderOptions:
         keyframes: Structured animation rules appended to the stylesheets.
         font_families: Preferred fallback font-family order.
         lang: BCP-47 language tag used for text shaping and font selection.
+        color_scheme: Preferred color scheme for CSS ``prefers-color-scheme``
+            and elements that support both schemes. Defaults to ``"light"``.
+        grapheme_images: Maps grapheme clusters to image ``src`` values in
+            ``images``.
     """
 
     width: int | None = 1200
@@ -192,6 +208,8 @@ class RenderOptions:
     keyframes: KeyframesInput | None = None
     font_families: Sequence[str] | None = None
     lang: str | None = None
+    color_scheme: ColorScheme = "light"
+    grapheme_images: Mapping[str, str] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -202,6 +220,8 @@ class LayoutOptions:
     explicit dimension is a positive integer number of CSS pixels. Measurement
     and SVG use these same dimensions. Font registration remains renderer-local;
     ``font_families`` selects the fallback order for this document operation.
+    ``color_scheme`` sets the CSS color preference. ``grapheme_images`` maps
+    text clusters to image sources supplied by the document.
     """
 
     width: int | None = 1200
@@ -211,8 +231,21 @@ class LayoutOptions:
     font_families: Sequence[str] | None = None
     lang: str | None = None
     failed_font_files: Sequence[str] = ()
+    color_scheme: ColorScheme = "light"
+    grapheme_images: Mapping[str, str] | None = None
 
     def __post_init__(self) -> None:
+        if self.color_scheme not in ("light", "dark"):
+            raise ValueError("color_scheme must be 'light' or 'dark'")
+        if self.grapheme_images is not None:
+            if not isinstance(self.grapheme_images, Mapping) or not all(
+                isinstance(key, str) and isinstance(value, str)
+                for key, value in self.grapheme_images.items()
+            ):
+                raise TypeError("grapheme_images must map strings to image sources")
+            object.__setattr__(
+                self, "grapheme_images", MappingProxyType(dict(self.grapheme_images))
+            )
         for name in ("width", "height"):
             value = getattr(self, name)
             if value is not None and (
@@ -309,10 +342,12 @@ class NativeRenderSettings:
     draw_debug_border: bool
     time_ms: int
     dithering: DitheringAlgorithm
-    images: list[ImageResource] | CompiledResources
+    images: list[ImageResource[ImageBuffer]] | CompiledResources
     font_families: list[str] | None
     lang: str | None
     failed_font_files: tuple[str, ...] = ()
+    color_scheme: ColorScheme = "light"
+    grapheme_images: dict[str, str] = field(default_factory=dict)
 
 
 def native_render_settings(
@@ -345,16 +380,22 @@ def native_render_settings(
         ),
         lang=options.lang,
         failed_font_files=tuple(failed_font_files),
+        color_scheme=options.color_scheme,
+        grapheme_images=(
+            {} if options.grapheme_images is None else dict(options.grapheme_images)
+        ),
     )
 
 
 def normalize_image_resources(
     resources: Sequence[ImageResourceInput] | None,
-) -> list[ImageResource]:
+) -> list[ImageResource[ImageBuffer]]:
     return [normalize_image_resource(resource) for resource in resources or ()]
 
 
-def normalize_image_resource(resource: ImageResourceInput) -> ImageResource:
+def normalize_image_resource(
+    resource: ImageResourceInput,
+) -> ImageResource[ImageBuffer]:
     if isinstance(resource, ImageResource):
         return resource
     src, data = resource

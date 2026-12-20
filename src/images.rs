@@ -5,7 +5,7 @@ use std::{collections::HashMap, sync::Arc};
 
 use pyo3::{Bound, PyAny, PyResult, exceptions::PyValueError, prelude::*};
 use takumi::prelude::{ImageCacheMode, ImageSource};
-use takumi_core::resources::image::ResourceCache;
+use takumi_core::Cache;
 
 use crate::{errors::ResourceError, validate::attr};
 
@@ -63,9 +63,9 @@ impl ImageInput {
   }
 
   /// Decodes the bytes through `cache`, keyed by `src`.
-  pub(crate) fn decode(&self, cache: &ResourceCache) -> PyResult<(Arc<str>, ImageSource)> {
+  pub(crate) fn decode(&self, cache: &Cache) -> PyResult<(Arc<str>, ImageSource)> {
     let image = cache
-      .get_or_decode(&self.data, self.cache.upstream())
+      .decode_image(&self.data, self.cache.upstream())
       .map_err(|error| {
         ResourceError::new_err(format!("failed to decode image resource: {error}"))
       })?;
@@ -74,7 +74,7 @@ impl ImageInput {
 }
 
 /// Decodes `inputs`; a later input replaces an earlier one with the same `src`.
-pub(crate) fn decode_all(cache: &ResourceCache, inputs: Arc<[ImageInput]>) -> PyResult<ImageMap> {
+pub(crate) fn decode_all(cache: &Cache, inputs: Arc<[ImageInput]>) -> PyResult<ImageMap> {
   inputs.iter().map(|input| input.decode(cache)).collect()
 }
 

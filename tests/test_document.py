@@ -1,10 +1,11 @@
 from array import array
-from typing import Any, cast
+from typing import cast
 
 import pytest
 
 from takumi_py import (
     CompiledDocument,
+    ImageCacheMode,
     ImageResource,
     LayoutOptions,
     NodeValidationError,
@@ -32,7 +33,8 @@ def test_resource_set_snapshots_and_deduplicates_identical_images() -> None:
     provided.append(ImageResource("memory://logo", b"same"))
     provided.append(ImageResource("memory://other", b"other"))
 
-    assert resources.images == (ImageResource("memory://logo", b"same"),)
+    assert len(resources) == 1
+    assert tuple(resources) == (ImageResource("memory://logo", b"same"),)
     assert (
         ResourceSet(
             [
@@ -61,12 +63,13 @@ def test_resource_set_rejects_conflicts_for_one_source(
 @pytest.mark.parametrize("src", [None, 1, b"memory://logo"])
 def test_resource_set_requires_string_sources(src: object) -> None:
     with pytest.raises(TypeError, match="src must be a string"):
-        ResourceSet([ImageResource(cast(Any, src), b"data")])
+        ResourceSet([ImageResource(cast(str, src), b"data")])
 
 
-def test_resource_set_requires_bytes_like_data() -> None:
+@pytest.mark.parametrize("invalid", [1024, "not a buffer"])
+def test_resource_set_requires_bytes_like_data(invalid: object) -> None:
     with pytest.raises(TypeError, match="bytes-like"):
-        ResourceSet([ImageResource("memory://logo", cast(Any, 1024))])
+        ResourceSet([ImageResource("memory://logo", cast(bytes, invalid))])
 
 
 def test_resource_set_rejects_unknown_cache_modes() -> None:
@@ -76,7 +79,7 @@ def test_resource_set_rejects_unknown_cache_modes() -> None:
                 ImageResource(
                     "memory://logo",
                     b"data",
-                    cast(Any, "sometimes"),
+                    cast(ImageCacheMode, "sometimes"),
                 )
             ]
         )
@@ -85,14 +88,14 @@ def test_resource_set_rejects_unknown_cache_modes() -> None:
 def test_resource_set_copies_bytes_like_data() -> None:
     data = memoryview(bytearray(b"mutable"))
 
-    resources = ResourceSet([ImageResource("memory://logo", cast(Any, data))])
+    resources = ResourceSet([ImageResource("memory://logo", data)])
     data[0] = ord("M")
 
     assert resources.images[0].data == b"mutable"
 
 
 def test_fragment_snapshots_source_before_document_creation() -> None:
-    nested_node: dict[str, Any] = {
+    nested_node: dict[str, object] = {
         "type": "image",
         "src": "memory://formula",
         "width": 8,
@@ -102,27 +105,28 @@ def test_fragment_snapshots_source_before_document_creation() -> None:
         nested_node,
         ResourceSet([ImageResource("memory://formula", SVG_1X1)]),
     )
-    source: dict[str, Any] = {
+    original_children = [nested]
+    source: dict[str, object] = {
         "type": "container",
         "style": {"width": "16px"},
-        "children": [nested],
+        "children": original_children,
     }
 
     fragment = Fragment(source)
     source["style"] = {"width": "999px"}
-    source["children"].clear()
+    original_children.clear()
     nested_node["width"] = 100
 
     snapshot = fragment.node
     assert snapshot["style"] == {"width": "16px"}
-    children = cast(list[Fragment[dict[str, Any]]], snapshot["children"])
+    children = cast(list[Fragment[dict[str, object]]], snapshot["children"])
     assert children[0].node["width"] == 8
     assert children[0].resources.images == (ImageResource("memory://formula", SVG_1X1),)
 
     document = Document.from_node(fragment)
     document_node = document.node
     assert document_node is not None
-    document_children = cast(list[dict[str, Any]], document_node["children"])
+    document_children = cast(list[dict[str, object]], document_node["children"])
     assert document_children[0]["width"] == 8
     assert document.resources.images == (ImageResource("memory://formula", SVG_1X1),)
 
@@ -232,12 +236,12 @@ def test_document_rejects_string_stylesheets(constructor: str) -> None:
         if constructor == "node":
             Document.from_node(
                 {"type": "container", "children": []},
-                stylesheets=cast(Any, ".card { color: red; }"),
+                stylesheets=".card { color: red; }",
             )
         else:
             Document.from_html(
                 "<div>hello</div>",
-                stylesheets=cast(Any, ".card { color: red; }"),
+                stylesheets=".card { color: red; }",
             )
 
 
@@ -247,18 +251,18 @@ def test_document_rejects_non_string_stylesheet_values(constructor: str) -> None
         if constructor == "node":
             Document.from_node(
                 {"type": "container", "children": []},
-                stylesheets=cast(Any, [".card { color: red; }", 42]),
+                stylesheets=cast(list[str], [".card { color: red; }", 42]),
             )
         else:
             Document.from_html(
                 "<div>hello</div>",
-                stylesheets=cast(Any, [".card { color: red; }", 42]),
+                stylesheets=cast(list[str], [".card { color: red; }", 42]),
             )
 
 
 def test_from_html_requires_string_source() -> None:
     with pytest.raises(TypeError, match="html must be a string"):
-        Document.from_html(cast(Any, 42))
+        Document.from_html(cast(str, 42))
 
 
 def test_from_html_keeps_only_explicit_resources() -> None:
@@ -278,8 +282,9 @@ def test_from_html_keeps_only_explicit_resources() -> None:
 
 
 def test_document_rejects_cyclic_node_trees() -> None:
-    node: dict[str, Any] = {"type": "container", "children": []}
-    node["children"].append(node)
+    children: list[object] = []
+    node: dict[str, object] = {"type": "container", "children": children}
+    children.append(node)
 
     with pytest.raises(NodeValidationError, match="cycle"):
         Document.from_node(node)
@@ -390,7 +395,7 @@ def test_document_rejects_unsupported_mutable_values() -> None:
 
 
 def test_document_supports_the_full_native_node_depth() -> None:
-    node: dict[str, Any] = {"type": "text", "text": "deep"}
+    node: dict[str, object] = {"type": "text", "text": "deep"}
     for _ in range(511):
         node = {"type": "container", "children": [node]}
 
@@ -400,8 +405,8 @@ def test_document_supports_the_full_native_node_depth() -> None:
 
 
 def test_document_converts_python_recursion_failure_to_validation_error() -> None:
-    nested: object = "leaf"
-    for _ in range(1200):
+    nested: list[object] = ["leaf"]
+    for _ in range(1199):
         nested = [nested]
 
     with pytest.raises(NodeValidationError, match="supported nesting depth"):
@@ -414,7 +419,7 @@ def test_document_converts_python_recursion_failure_to_validation_error() -> Non
 
 
 def test_fragment_rejects_excessive_structural_depth() -> None:
-    node: dict[str, Any] = {"type": "text", "text": "deep"}
+    node: dict[str, object] = {"type": "text", "text": "deep"}
     for _ in range(530):
         node = {"type": "container", "children": [node]}
 
@@ -464,6 +469,7 @@ def test_compiled_document_freezes_public_constructor_inputs() -> None:
 
     assert compiled.stylesheets == (base.stylesheets[0],)
     assert compiled.resources.images == (image,)
+    assert compiled.with_resources([image]) is compiled
     with pytest.raises(ValueError, match="at most one"):
         CompiledDocument(base.node, [base.stylesheets[0], base.stylesheets[0]], [])
 
@@ -704,9 +710,7 @@ def test_with_resources_snapshots_bytes_for_renderer_local_resolution(
         Document.from_node({"type": "image", "src": url, "width": 1, "height": 1})
     )
     data = bytearray(SVG_1X1)
-    resolved = compiled.with_resources(
-        [ImageResource(url, cast(Any, data), cache="none")]
-    )
+    resolved = compiled.with_resources([ImageResource(url, data, cache="none")])
     data[:] = b""
 
     assert resolved.resources.images == (ImageResource(url, SVG_1X1, cache="none"),)

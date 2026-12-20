@@ -1,13 +1,35 @@
 from pathlib import Path
-from typing import Any
-from unittest.mock import patch
+from types import EllipsisType
+from typing import TYPE_CHECKING, Literal, NotRequired
 
 from jinja2 import DictLoader, Environment
 import pytest
+from pytest_mock import MockerFixture
 
-from takumi_py import AnimationScene, Renderer, RenderOptions, TemplateRenderer
+from takumi_py import (
+    AnimationScene,
+    KeyframesInput,
+    Renderer,
+    RenderOptions,
+    TemplateRenderer,
+)
 
-_OMIT = object()
+if TYPE_CHECKING:
+    from typing_extensions import TypedDict
+
+    class _RenderKwargs(TypedDict, closed=True):
+        width: int | None
+        height: int | None
+        time_ms: int
+        options: RenderOptions
+        keyframes: NotRequired[KeyframesInput | None]
+
+    class _AnimationKwargs(TypedDict, closed=True):
+        width: int
+        height: int
+        format: Literal["apng"]
+        fps: int
+
 
 _FADE_X = {
     "fade": {
@@ -68,6 +90,22 @@ _MEASURE_HTML = """
 """
 
 
+def _render_kwargs(
+    size: int | None,
+    options: RenderOptions,
+    keyframes: KeyframesInput | EllipsisType | None,
+) -> "_RenderKwargs":
+    kwargs: _RenderKwargs = {
+        "width": size,
+        "height": size,
+        "time_ms": 0,
+        "options": options,
+    }
+    if keyframes is not ...:
+        kwargs["keyframes"] = keyframes
+    return kwargs
+
+
 @pytest.fixture
 def template_dir(tmp_path: Path) -> Path:
     (tmp_path / "card.html.jinja").write_text(_RASTER_HTML, encoding="utf-8")
@@ -79,27 +117,20 @@ def _render_raster(
     renderer: Renderer,
     template_dir: Path,
     *,
-    keyframes: object = _OMIT,
+    keyframes: KeyframesInput | EllipsisType | None = ...,
     options: RenderOptions,
 ) -> bytes:
-    kwargs: dict[str, Any] = {
-        "width": 1,
-        "height": 1,
-        "format": "raw",
-        "time_ms": 0,
-        "options": options,
-    }
-    if keyframes is not _OMIT:
-        kwargs["keyframes"] = keyframes
+    kwargs = _render_kwargs(1, options, keyframes)
     if route == "node":
-        return renderer.render_node(_RASTER_NODE, **kwargs)
+        return renderer.render_node(_RASTER_NODE, format="raw", **kwargs)
     if route == "html":
-        return renderer.render_html(_RASTER_HTML, **kwargs)
+        return renderer.render_html(_RASTER_HTML, format="raw", **kwargs)
     if route == "template":
         return renderer.render_template(
             "card.html.jinja",
             {},
             template_dir=template_dir,
+            format="raw",
             **kwargs,
         )
     if route == "template_renderer":
@@ -110,7 +141,7 @@ def _render_raster(
         return TemplateRenderer(
             environment=environment,
             renderer=renderer,
-        ).render("card.html.jinja", {}, **kwargs)
+        ).render("card.html.jinja", {}, format="raw", **kwargs)
     raise AssertionError(f"unknown route: {route}")
 
 
@@ -118,52 +149,41 @@ def _render_raster(
 def test_legacy_raster_keyframes_inherit_clear_and_override_options(
     route: str,
     template_dir: Path,
+    mocker: MockerFixture,
 ) -> None:
     renderer = Renderer()
 
-    with patch.object(
+    compile_keyframes = mocker.spy(renderer, "compile_keyframes")
+    inherited = _render_raster(
+        route,
         renderer,
-        "compile_keyframes",
-        wraps=renderer.compile_keyframes,
-    ) as compile_keyframes:
-        inherited = _render_raster(
-            route,
-            renderer,
-            template_dir,
-            options=RenderOptions(keyframes=_FADE_X),
-        )
+        template_dir,
+        options=RenderOptions(keyframes=_FADE_X),
+    )
     assert inherited[3] == 0
-    assert compile_keyframes.call_count == 1
+    compile_keyframes.assert_called_once()
 
-    with patch.object(
+    compile_keyframes.reset_mock()
+    cleared = _render_raster(
+        route,
         renderer,
-        "compile_keyframes",
-        wraps=renderer.compile_keyframes,
-    ) as compile_keyframes:
-        cleared = _render_raster(
-            route,
-            renderer,
-            template_dir,
-            keyframes=None,
-            options=RenderOptions(keyframes=_FADE_X),
-        )
+        template_dir,
+        keyframes=None,
+        options=RenderOptions(keyframes=_FADE_X),
+    )
     assert cleared[3] == 255
-    assert compile_keyframes.call_count == 0
+    compile_keyframes.assert_not_called()
 
-    with patch.object(
+    compile_keyframes.reset_mock()
+    overridden = _render_raster(
+        route,
         renderer,
-        "compile_keyframes",
-        wraps=renderer.compile_keyframes,
-    ) as compile_keyframes:
-        overridden = _render_raster(
-            route,
-            renderer,
-            template_dir,
-            keyframes=_FADE_X,
-            options=RenderOptions(keyframes=_FADE_Y),
-        )
+        template_dir,
+        keyframes=_FADE_X,
+        options=RenderOptions(keyframes=_FADE_Y),
+    )
     assert overridden[3] == 0
-    assert compile_keyframes.call_count == 1
+    compile_keyframes.assert_called_once()
 
 
 def _render_svg(
@@ -171,17 +191,10 @@ def _render_svg(
     renderer: Renderer,
     template_dir: Path,
     *,
-    keyframes: object = _OMIT,
+    keyframes: KeyframesInput | EllipsisType | None = ...,
     options: RenderOptions,
 ) -> str:
-    kwargs: dict[str, Any] = {
-        "width": 10,
-        "height": 10,
-        "time_ms": 0,
-        "options": options,
-    }
-    if keyframes is not _OMIT:
-        kwargs["keyframes"] = keyframes
+    kwargs = _render_kwargs(10, options, keyframes)
     if route == "node":
         return renderer.render_svg_node(_RASTER_NODE, **kwargs)
     if route == "html":
@@ -200,6 +213,7 @@ def _render_svg(
 def test_legacy_svg_keyframes_inherit_clear_and_override_options(
     route: str,
     template_dir: Path,
+    mocker: MockerFixture,
 ) -> None:
     renderer = Renderer()
     explicit_x = _render_svg(
@@ -225,19 +239,15 @@ def test_legacy_svg_keyframes_inherit_clear_and_override_options(
     )
     assert explicit_x != explicit_y
 
-    with patch.object(
+    compile_keyframes = mocker.spy(renderer, "compile_keyframes")
+    inherited = _render_svg(
+        route,
         renderer,
-        "compile_keyframes",
-        wraps=renderer.compile_keyframes,
-    ) as compile_keyframes:
-        inherited = _render_svg(
-            route,
-            renderer,
-            template_dir,
-            options=RenderOptions(keyframes=_FADE_X),
-        )
+        template_dir,
+        options=RenderOptions(keyframes=_FADE_X),
+    )
     assert inherited == explicit_x
-    assert compile_keyframes.call_count == 1
+    compile_keyframes.assert_called_once()
 
     cleared = _render_svg(
         route,
@@ -262,17 +272,10 @@ def _measure(
     route: str,
     renderer: Renderer,
     *,
-    keyframes: object = _OMIT,
+    keyframes: KeyframesInput | EllipsisType | None = ...,
     options: RenderOptions,
 ) -> float:
-    kwargs: dict[str, Any] = {
-        "width": None,
-        "height": None,
-        "time_ms": 0,
-        "options": options,
-    }
-    if keyframes is not _OMIT:
-        kwargs["keyframes"] = keyframes
+    kwargs = _render_kwargs(None, options, keyframes)
     if route == "node":
         return renderer.measure_node(_MEASURE_NODE, **kwargs).width
     if route == "html":
@@ -284,21 +287,19 @@ def _measure(
 
 
 @pytest.mark.parametrize("route", ["node", "html", "compiled"])
-def test_measure_keyframes_inherit_clear_and_override_options(route: str) -> None:
+def test_measure_keyframes_inherit_clear_and_override_options(
+    route: str, mocker: MockerFixture
+) -> None:
     renderer = Renderer()
 
-    with patch.object(
+    compile_keyframes = mocker.spy(renderer, "compile_keyframes")
+    inherited = _measure(
+        route,
         renderer,
-        "compile_keyframes",
-        wraps=renderer.compile_keyframes,
-    ) as compile_keyframes:
-        inherited = _measure(
-            route,
-            renderer,
-            options=RenderOptions(keyframes=_GROW_X),
-        )
+        options=RenderOptions(keyframes=_GROW_X),
+    )
     assert inherited == 10
-    assert compile_keyframes.call_count == 1
+    compile_keyframes.assert_called_once()
 
     cleared = _measure(
         route,
@@ -317,25 +318,25 @@ def test_measure_keyframes_inherit_clear_and_override_options(route: str) -> Non
     assert overridden == 10
 
 
-def test_sequence_keyframes_inherit_clear_and_override_options() -> None:
+def test_sequence_keyframes_inherit_clear_and_override_options(
+    mocker: MockerFixture,
+) -> None:
     renderer = Renderer()
-    scenes = [AnimationScene(node=_RASTER_NODE, duration_ms=1000)]
+    scenes = [
+        AnimationScene(node=renderer.compile_node(_RASTER_NODE), duration_ms=1000)
+    ]
 
-    with patch.object(
-        renderer,
-        "compile_keyframes",
-        wraps=renderer.compile_keyframes,
-    ) as compile_keyframes:
-        inherited = renderer.render_sequence_at_time(
-            scenes,
-            0,
-            width=1,
-            height=1,
-            format="raw",
-            options=RenderOptions(keyframes=_FADE_X),
-        )
+    compile_keyframes = mocker.spy(renderer, "compile_keyframes")
+    inherited = renderer.render_sequence_at_time(
+        scenes,
+        0,
+        width=1,
+        height=1,
+        format="raw",
+        options=RenderOptions(keyframes=_FADE_X),
+    )
     assert inherited[3] == 0
-    assert compile_keyframes.call_count == 1
+    compile_keyframes.assert_called_once()
 
     cleared = renderer.render_sequence_at_time(
         scenes,
@@ -360,10 +361,12 @@ def test_sequence_keyframes_inherit_clear_and_override_options() -> None:
     assert overridden[3] == 0
 
 
-def test_animation_keyframes_inherit_clear_and_override_options() -> None:
+def test_animation_keyframes_inherit_clear_and_override_options(
+    mocker: MockerFixture,
+) -> None:
     renderer = Renderer()
     scenes = [AnimationScene(node=_RASTER_NODE, duration_ms=1000)]
-    encode_kwargs: dict[str, Any] = {
+    encode_kwargs: _AnimationKwargs = {
         "width": 10,
         "height": 10,
         "format": "apng",
@@ -381,18 +384,14 @@ def test_animation_keyframes_inherit_clear_and_override_options() -> None:
     )
     assert explicit_x != no_keyframes
 
-    with patch.object(
-        renderer,
-        "compile_keyframes",
-        wraps=renderer.compile_keyframes,
-    ) as compile_keyframes:
-        inherited = renderer.render_animation(
-            scenes,
-            options=RenderOptions(keyframes=_FADE_X),
-            **encode_kwargs,
-        )
+    compile_keyframes = mocker.spy(renderer, "compile_keyframes")
+    inherited = renderer.render_animation(
+        scenes,
+        options=RenderOptions(keyframes=_FADE_X),
+        **encode_kwargs,
+    )
     assert inherited == explicit_x
-    assert compile_keyframes.call_count == 1
+    compile_keyframes.assert_called_once()
 
     cleared = renderer.render_animation(
         scenes,

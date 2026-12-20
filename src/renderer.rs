@@ -4,14 +4,14 @@
 use std::sync::{Arc, Mutex, MutexGuard, RwLock, RwLockWriteGuard};
 
 use pyo3::{Bound, Py, PyAny, PyRef, PyResult, Python, prelude::*, types::PyBytes};
+use std::collections::HashMap;
 use takumi::prelude::{FontSource, Fonts, Node};
-use takumi_bindings_common::font_cache::FontCache;
-use takumi_core::resources::image::ResourceCache;
+use takumi_core::resources::cache::{CacheKindStats, CacheOptions};
 
 use crate::{
   encode::{self, AnimationEncoder, ImageEncoding},
   errors::RenderError,
-  fonts::{self, FontInput},
+  fonts::{self, FontCache, FontInput},
   measure::{drop_measured_node, measured_node_to_py},
   nodes::CompiledNode,
   pipeline::Resources,
@@ -56,10 +56,35 @@ impl NativeRenderer {
       resources: Resources {
         fonts: Arc::new(RwLock::new(font_store)),
         font_cache: Arc::new(Mutex::new(font_cache)),
-        resource_cache: cache_max_bytes.map_or_else(ResourceCache::default, ResourceCache::new),
+        resource_cache: CacheOptions::builder()
+          .max_bytes(cache_max_bytes.unwrap_or(CacheOptions::DEFAULT_MAX_BYTES))
+          .build(),
       },
       load_default_fonts,
     })
+  }
+
+  pub fn cache_stats(&self) -> HashMap<&'static str, HashMap<&'static str, u64>> {
+    let stats = self.resources.resource_cache.stats();
+    let kind = |s: CacheKindStats| {
+      HashMap::from([
+        ("current", s.current),
+        ("hits", s.hits),
+        ("misses", s.misses),
+        ("evictions", s.evictions),
+      ])
+    };
+    HashMap::from([
+      (
+        "memory",
+        HashMap::from([
+          ("current", stats.memory.current),
+          ("high", stats.memory.high),
+        ]),
+      ),
+      ("images", kind(stats.images)),
+      ("glyphs", kind(stats.glyphs)),
+    ])
   }
 
   pub fn compile_node(&self, node: Bound<'_, PyAny>) -> PyResult<CompiledNode> {
@@ -122,24 +147,25 @@ impl NativeRenderer {
 
   #[pyo3(signature = (key, pin=false))]
   pub fn cached_fonts(&self, key: &str, pin: bool) -> PyResult<Option<Vec<String>>> {
-    let mut cache = self.lock_font_cache()?;
-    let fonts = if pin {
-      cache.pin(key)
-    } else {
-      cache.lookup(key)
-    };
-    Ok(fonts.map(fonts::family_names))
+    Ok(
+      self
+        .lock_font_cache()?
+        .lookup(key, pin)
+        .map(fonts::family_names),
+    )
   }
 
   pub fn unregister_font(&self, family: &str) -> PyResult<bool> {
-    let removed = self.write_fonts()?.unregister_family(family);
+    let mut fonts = self.write_fonts()?;
+    let removed = fonts.unregister_family(family);
     self.lock_font_cache()?.forget(family);
     Ok(removed)
   }
 
   pub fn clear_fonts(&self) -> PyResult<()> {
     let font_store = fonts::initial_fonts(self.load_default_fonts)?;
-    *self.write_fonts()? = font_store;
+    let mut fonts = self.write_fonts()?;
+    *fonts = font_store;
     self.lock_font_cache()?.clear();
     Ok(())
   }
