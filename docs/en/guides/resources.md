@@ -35,6 +35,46 @@ png = renderer.render_node(
 resource cache. The tuple shorthand `("memory://logo", data)` remains supported and
 uses `"auto"`. Images embedded as `data:` URIs need no resource at all.
 
+### Grapheme images
+
+Use `grapheme_images` to draw a text cluster, such as an emoji, with your own image.
+Each key is a complete grapheme cluster. Its value must match the `src` of an
+`ImageResource` in `images`. The star below scales with the surrounding text.
+
+```python
+from takumi_py import ImageResource, Renderer
+
+star = b"""<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
+  <path fill="#f59e0b" d="M12 1 15 9 23 9 17 14 19 22 12 17 5 22 7 14 1 9 9 9Z"/>
+</svg>"""
+renderer = Renderer()
+png = renderer.render_html(
+    "<div>Favorite ⭐</div>",
+    images=[ImageResource("star", star)],
+    grapheme_images={"⭐": "star"},
+)
+```
+
+For the document API, keep the image bytes in the document and pass the mapping
+through [`LayoutOptions`](documents.md#layout-in-css-pixels). This example reuses
+`star` and `renderer` from above.
+
+```python
+from takumi_py import Document, LayoutOptions
+
+document = Document.from_html(
+    '<div class="card">Favorite ⭐</div>',
+    resources=[ImageResource("star", star)],
+    stylesheets=[
+        "@media (prefers-color-scheme: dark) {"
+        "  .card { background: black; color: white; }"
+        "}"
+    ],
+)
+layout = LayoutOptions(color_scheme="dark", grapheme_images={"⭐": "star"})
+png = renderer.render(document, layout=layout)
+```
+
 ### Raw RGBA pixels
 
 Use `RawRgbaImage` when pixels are already decoded as row-major RGBA. This avoids an
@@ -373,25 +413,33 @@ selectors match. Set `lang` on the HTML element or node that establishes the lan
 
 ## Cache budgets
 
-`Renderer(cache_max_bytes=...)` sets the byte budget shared by that renderer's decoded
-images, scaled image variants, SVG rasters, and related render resources. Images
-embedded as `data:` URIs decode through the same cache, so a template that inlines its
-logo decodes it once per renderer rather than on every render. The default is 64 MiB;
-pass `0` to disable retention. Fonts held with `cache_font` have their own budget,
-`font_cache_max_bytes`, as [caching fonts on demand](#caching-fonts-on-demand) explains.
+`Renderer(cache_max_bytes=...)` sets one budget per renderer for decoded images
+(including `data:` URIs), scaled images, SVG rasters, glyphs, and other render
+resources. The default is 128 MiB. Pass `0` to disable retention in this pool.
+Fonts held by `cache_font` have a [separate budget](#caching-fonts-on-demand),
+`font_cache_max_bytes`.
 
-Glyph masks and outlines use a separate process-wide cache with an 8 MiB default.
-For CJK-heavy workloads, configure it before the first render in the process:
+`set_glyph_cache_max_bytes(0)` disables glyph caching for renderers created after
+the call. Any positive value enables it again for future renderers. The value acts
+as a switch. It sets no separate byte limit and leaves existing renderers unchanged.
 
 ```python
 from takumi_py import Renderer, set_glyph_cache_max_bytes
 
-set_glyph_cache_max_bytes(32 * 1024 * 1024)
-renderer = Renderer(cache_max_bytes=128 * 1024 * 1024)
+set_glyph_cache_max_bytes(0)
+without_glyph_cache = Renderer()
+set_glyph_cache_max_bytes(1)
+renderer = Renderer(cache_max_bytes=64 * 1024 * 1024)
+
+renderer.render_html("<div>Hello</div>")
+stats = renderer.cache_stats()
+print(stats["memory"], stats["images"], stats["glyphs"])
 ```
 
-Changing the glyph budget after glyph rendering begins does not resize the existing
-process-wide caches.
+`Renderer.cache_stats()` returns a snapshot of the pool. `memory` reports estimated
+current and peak bytes (`current` and `high`). Both `images` and `glyphs` report
+`current` bytes, `hits`, `misses`, and `evictions`. The snapshot excludes the separate
+font cache.
 
 ## Lifecycle
 

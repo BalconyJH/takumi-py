@@ -11,6 +11,11 @@ contributors, and the release's section is published as its GitHub Release notes
 
 ### Added
 
+- Describe renderer cache statistics with `CacheStats`, preserve the buffer type
+  of `ImageResource` inputs, and expose resolvable public Python annotations.
+- Choose the CSS color scheme with `color_scheme` and map grapheme clusters to
+  image sources with `grapheme_images` in `LayoutOptions` and `RenderOptions`.
+- Inspect renderer memory, image and glyph cache counters with `Renderer.cache_stats()`.
 - Add resource-owning `Document`, `CompiledDocument`, `Fragment`, and `ResourceSet`
   values, renderer-independent compilation, and unified static rendering,
   measurement, and SVG entry points with CSS-pixel layout options.
@@ -30,9 +35,17 @@ contributors, and the release's section is published as its GitHub Release notes
 
 ### Changed
 
-- Upgrade the pinned native source to Takumi 2.20.0 / core 0.36.0. HTML and template
+- Upgrade the pinned native source to Takumi 2.23.2 / core 0.40.1. HTML and template
   entry points now apply embedded `<style>` CSS after explicitly supplied sheets,
   matching upstream ordering. SVG output can flatten embedded SVGs into host paths.
+- SVG images now use their own color. Set `tagName="svg"` on an image node
+  to inherit the parent color. Math nodes and fragments do this automatically.
+- Share the renderer's `cache_max_bytes` budget between glyphs, images and other
+  render resources. `set_glyph_cache_max_bytes(0)` disables glyph caching for new
+  renderers and positive values enable it. The separate `font_cache_max_bytes`
+  budget still applies to fonts registered through `cache_font()`.
+- Update Python tooling, documentation dependencies and GitHub Actions from
+  Dependabot PRs #25–29.
 - Preserve Python mapping order at the Serde boundary and copy image buffers
   directly into Rust instead of expanding them into Python integer lists.
 - Share compiled stylesheets and encoded resource snapshots across document

@@ -119,8 +119,9 @@ svg = Renderer().render_svg_html(
 )
 ```
 
-SVG 输出接受视口、`font_size`、`time_ms`、图片、关键帧、字体族和 `lang`。编码器设置、
-`device_pixel_ratio`、抖动和调试边框只作用于位图输出。
+SVG 输出接受视口、`font_size`、`time_ms`、图片、关键帧、字体族、`lang`、
+[`color_scheme`](rendering.md#color-scheme) 和 [`grapheme_images`](resources.md#grapheme-images)。
+编码器设置、`device_pixel_ratio`、抖动和调试边框只作用于位图输出。
 
 ## 测量 { #measurement }
 

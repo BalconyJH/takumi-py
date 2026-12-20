@@ -2,6 +2,11 @@
 
 These types group rendering, animation, HTML parsing, font, and image inputs.
 
+Both `RenderOptions` and the document API's `LayoutOptions` accept
+[`color_scheme`](../../guides/rendering.md#color-scheme) (`"light"` by default or
+`"dark"`) and [`grapheme_images`](../../guides/resources.md#grapheme-images)
+(a mapping from grapheme clusters to `ImageResource.src` values).
+
 Common validation contracts:
 
 - `RenderOptions.lang`, when set, must be a valid BCP-47 language tag.
@@ -22,6 +27,11 @@ Violations of these numeric or language-tag contracts raise `ValueError`.
 ::: takumi_py.options.HtmlOptions
 
 ::: takumi_py.options.LayoutOptions
+
+`ImageBuffer` covers `bytes`, `bytearray`, and `memoryview`. An
+`ImageResource[bytearray]` retains the supplied mutable buffer. A `ResourceSet`
+copies mutable inputs and exposes `ImageResource[bytes]` snapshots. The default
+type argument for `ImageResource` is `bytes`.
 
 ::: takumi_py.options.ImageResource
 

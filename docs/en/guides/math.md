@@ -155,8 +155,10 @@ derived from `MathSvg.depth_px`. The display formula changes TeX style and wraps
 box in a centered block. The same `CompiledDocument` can then be measured, rasterized
 at one or more scales, or rendered to SVG without rerunning the math engine.
 
-With `color=None`, generated fills and strokes use `currentColor`. Takumi resolves that
-value through the host element's color when it renders the document. Vector SVG
+With `color=None`, generated fills and strokes use `currentColor`. With
+`to_node()` or `to_fragment()`, the SVG inherits the parent's text color.
+`to_html()` emits an `<img>`, so the SVG uses its own color (black by default).
+Set `MathOptions.color` to choose an explicit color for HTML. Vector SVG
 resources are flattened into host path geometry when possible; raster image sources
 may still need an `<image>` fallback. Output serialization is therefore an
 implementation detail and should not be assumed to contain one embedded `<image>` or

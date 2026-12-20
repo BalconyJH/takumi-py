@@ -226,7 +226,7 @@ Python 负责高层对象组合、资源所有权、选项模型和公式生命�
 - 同一 compiled 文档跨 renderer 与多输出可用；CSS 级联、keyframes 与旧编译方法保持语义。
 - 行内基线、字体大小、DPR、viewport、媒体查询、公式颜色与矢量资源保留分别验证。
 - core-only 环境不导入可选 JS；实际 math profile 不允许跳过引擎测试。
-- 修改 Rust 后重建扩展，再跑 stubtest、类型检查、pytest、Rustfmt 与 Clippy。
+- 修改 Rust 后重建扩展，再跑 Pyrefly、Ruff、pytest、Rustfmt 与 Clippy。
 - 双语文档、wheel 内容、许可清单、仓库外 wheel 安装及 sdist 重建使用仓库现有门禁。
 
 ## 10. 初轮验收记录

@@ -1,6 +1,6 @@
 # Upgrade to Takumi 2.20
 
-This checkout moves the native renderer from Takumi 2.17.1 and
+The 2.20 upgrade moved the native renderer from Takumi 2.17.1 and
 `takumi-core` 0.32.0 to Takumi 2.20.0 and `takumi-core` 0.36.0. The existing Python
 rendering calls remain available. Most migration work is about discovering resources
 that `@font-face` and the HTML cascade can now require, and reviewing output that has

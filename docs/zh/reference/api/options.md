@@ -2,6 +2,11 @@
 
 这些类型把渲染、动画、HTML 解析、字体和图片输入组织在一起。
 
+`RenderOptions` 和文档 API 的 `LayoutOptions` 都支持
+[`color_scheme`](../../guides/rendering.md#color-scheme)（默认为 `"light"`，可选 `"dark"`）
+和 [`grapheme_images`](../../guides/resources.md#grapheme-images)（从字素簇到
+`ImageResource.src` 的映射）。
+
 通用的校验约定：
 
 - 设置 `RenderOptions.lang` 时，它必须是合法的 BCP-47 语言标签。
@@ -21,6 +26,10 @@
 ::: takumi_py.options.HtmlOptions
 
 ::: takumi_py.options.LayoutOptions
+
+`ImageBuffer` 支持 `bytes`、`bytearray` 和 `memoryview`。
+`ImageResource[bytearray]` 保留传入的可变缓冲区。`ResourceSet` 会复制可变输入，
+对外提供 `ImageResource[bytes]` 快照。`ImageResource` 默认的类型参数为 `bytes`。
 
 ::: takumi_py.options.ImageResource
 

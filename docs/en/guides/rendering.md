@@ -118,8 +118,9 @@ Do not pass the `CompiledHtml` wrapper itself to `render_compiled` or
 
 ## Render options
 
-Every render setting is a keyword argument. `RenderOptions` groups the same settings
-into one reusable value:
+For node, HTML, template, and animation calls, pass settings as keywords or group
+them in `RenderOptions`. The [document API](documents.md#layout-in-css-pixels) uses
+`LayoutOptions` for layout settings such as `color_scheme` and `grapheme_images`.
 
 ```python
 from takumi_py import RenderOptions, Renderer
@@ -150,6 +151,36 @@ so `render_node(node, options=options, format="png")` keeps every other field of
 `options`. The binding still rejects contradictory combinations, such as a lossy
 `quality` together with `lossless=True`.
 
+### Color scheme
+
+`color_scheme` sets the preference that CSS `prefers-color-scheme` queries match.
+It defaults to `"light"`. The stylesheet supplies the colors for each scheme.
+
+```python
+from takumi_py import AnimationScene, Renderer, RenderOptions, TextNode
+
+renderer = Renderer()
+css = """
+.badge { color: #111827; background: white; }
+@media (prefers-color-scheme: dark) {
+  .badge { color: white; background: #111827; }
+}
+"""
+badge: TextNode = {"type": "text", "className": "badge", "text": "Saving"}
+done: TextNode = {"type": "text", "className": "badge", "text": "Saved"}
+
+png = renderer.render_node(badge, stylesheets=[css], color_scheme="dark")
+dark = RenderOptions(color_scheme="dark")
+layout = renderer.measure_node(badge, stylesheets=[css], options=dark)
+svg = renderer.render_svg_node(badge, stylesheets=[css], options=dark)
+scenes = [AnimationScene(badge, duration_ms=500), AnimationScene(done, duration_ms=500)]
+animation = renderer.render_animation(scenes, stylesheets=[css], options=dark)
+```
+
+Each method above also accepts `color_scheme="dark"` directly, as does
+`render_sequence_at_time`. If the media query changes layout, use the same scheme
+for measurement and output.
+
 ## Viewport
 
 The default viewport is 1200×630. Pass `width=None` or `height=None` to infer that
@@ -165,6 +196,7 @@ The native boundary validates values before rendering:
 | `font_size` | Finite number greater than zero |
 | `device_pixel_ratio` | Finite number greater than zero |
 | `time_ms` | Non-negative integer |
+| `color_scheme` | `"light"` (default) or `"dark"` |
 | render-level `lang` | `None` or a valid BCP-47 language tag |
 | `quality` | Integer from 0 through 100 |
 | `lossless` | Supported only for WebP; `lossless=True` cannot be combined with `quality` |

@@ -156,7 +156,7 @@ wheel 以及 sdist 重建路径。`DIST_SMOKE_PYTHON` 可指定 smoke 使用的 
 - 已启用 secret scanning 与 push protection、Dependabot 警报与安全更新，以及私密漏洞报告，
   `SECURITY.md` 会引导报告者使用后者。
 - Dependabot 每周为 GitHub Actions、uv 和 Cargo 提交分组更新，并通过相同门禁；被精确
-  固定的 ty 与 Zensical 各自单独提交 pull request。
+  固定的 Pyrefly 与 Zensical 各自单独提交 pull request。
 
 ## 故障恢复 { #failure-recovery }
 

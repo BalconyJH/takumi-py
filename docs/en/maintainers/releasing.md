@@ -185,7 +185,7 @@ and PyPI, and an administrator keeps them this way:
 - Secret scanning with push protection, Dependabot alerts and security updates, and
   private vulnerability reporting, which `SECURITY.md` points reporters to, are on.
 - Dependabot opens weekly grouped updates for GitHub Actions, uv, and Cargo that pass
-  the same gates, with separate pull requests for the exactly pinned ty and Zensical.
+  the same gates, with separate pull requests for the exactly pinned Pyrefly and Zensical.
 
 ## Failure recovery
 

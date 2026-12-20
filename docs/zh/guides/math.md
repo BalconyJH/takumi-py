@@ -142,8 +142,10 @@ Path("math.svg").write_text(svg, encoding="utf-8")
 `CompiledDocument` 随后可以用于测量、以一个或多个缩放比例栅格化，或输出 SVG，而不需要
 再次运行公式引擎。
 
-`color=None` 时，生成的填充和描边使用 `currentColor`。Takumi 渲染文档时会用宿主元素的
-颜色解析该值。能在宿主中扁平化时，矢量 SVG 资源会成为宿主路径几何；栅格图片来源仍可能
+`color=None` 时，生成的填充和描边使用 `currentColor`。通过 `to_node()` 或
+`to_fragment()` 生成的 SVG 会继承父元素的文字颜色。`to_html()` 输出的是 `<img>`，
+其中的 SVG 使用自身颜色，默认为黑色。可通过 `MathOptions.color` 指定 HTML 公式的颜色。
+能在宿主中扁平化时，矢量 SVG 资源会成为宿主路径几何；栅格图片来源仍可能
 需要 `<image>` 回退。因此，输出序列化属于实现细节，不应假定其中一定有一个嵌入的
 `<image>` 或 SVG data URI。公式必须保持黑色、匹配品牌配色，或在不同宿主之间保留精确
 缓存键时，应显式设置 `MathOptions.color`。

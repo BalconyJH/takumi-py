@@ -3,9 +3,15 @@
 `Renderer` is the primary entry point for compilation, measurement, static rendering,
 SVG, animation, and reusable documents.
 
-`Renderer(cache_max_bytes=...)` controls each renderer's resource cache, and
-`font_cache_max_bytes` bounds the fonts it holds through `cache_font`. The glyph cache
-is process-wide and configured separately before first use.
+`Renderer(cache_max_bytes=...)` sets the shared budget for images, glyphs, and
+other render resources. `cache_stats()` reports usage for that renderer.
+`font_cache_max_bytes` separately limits fonts held by `cache_font`.
+See [Cache budgets](../../guides/resources.md#cache-budgets).
+
+`Renderer.cache_stats()` returns a `CacheStats` dictionary. Its `memory` entry
+has type `CacheMemoryStats`, with `current` and `high` byte counts. Both `images`
+and `glyphs` use `CacheKindStats`, with `current`, `hits`, `misses`, and `evictions`.
+All three types are importable from `takumi_py`.
 
 ::: takumi_py.renderer.set_glyph_cache_max_bytes
 
@@ -13,6 +19,7 @@ is process-wide and configured separately before first use.
     options:
       members:
         - __init__
+        - cache_stats
         - render
         - rasterize
         - needs

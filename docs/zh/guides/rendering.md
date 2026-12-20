@@ -117,7 +117,9 @@ png = renderer.render_compiled(
 
 ## 渲染选项 { #render-options }
 
-每项渲染设置都是一个关键字参数。`RenderOptions` 把同样的设置组合成一个可复用的值：
+渲染节点、HTML、模板或动画时，可以逐项传入关键字参数，也可以用 `RenderOptions`
+组合这些设置。[文档 API](documents.md#layout-in-css-pixels) 使用 `LayoutOptions`
+传入 `color_scheme` 和 `grapheme_images` 等布局设置。
 
 ```python
 from takumi_py import RenderOptions, Renderer
@@ -147,6 +149,35 @@ raw = Renderer().render_node(
 `render_node(node, options=options, format="png")` 会保留 `options` 的其余字段。绑定
 仍会拒绝相互矛盾的组合，例如有损 `quality` 与 `lossless=True` 同时出现。
 
+### 配色方案 { #color-scheme }
+
+`color_scheme` 指定 CSS 媒体查询 `prefers-color-scheme` 匹配的配色偏好，默认为
+`"light"`。各方案的具体颜色由样式表定义。
+
+```python
+from takumi_py import AnimationScene, Renderer, RenderOptions, TextNode
+
+renderer = Renderer()
+css = """
+.badge { color: #111827; background: white; }
+@media (prefers-color-scheme: dark) {
+  .badge { color: white; background: #111827; }
+}
+"""
+badge: TextNode = {"type": "text", "className": "badge", "text": "Saving"}
+done: TextNode = {"type": "text", "className": "badge", "text": "Saved"}
+
+png = renderer.render_node(badge, stylesheets=[css], color_scheme="dark")
+dark = RenderOptions(color_scheme="dark")
+layout = renderer.measure_node(badge, stylesheets=[css], options=dark)
+svg = renderer.render_svg_node(badge, stylesheets=[css], options=dark)
+scenes = [AnimationScene(badge, duration_ms=500), AnimationScene(done, duration_ms=500)]
+animation = renderer.render_animation(scenes, stylesheets=[css], options=dark)
+```
+
+上例的渲染、测量、SVG 输出和动画渲染方法，以及 `render_sequence_at_time`，都可以直接
+传入 `color_scheme="dark"`。如果媒体查询会改变布局，请在测量和输出时使用相同的配色方案。
+
 ## 视口 { #viewport }
 
 默认视口为 1200×630。传入 `width=None` 或 `height=None` 可由布局推断该维度。需要多次
@@ -162,6 +193,7 @@ raw = Renderer().render_node(
 | `font_size` | 大于零的有限数 |
 | `device_pixel_ratio` | 大于零的有限数 |
 | `time_ms` | 非负整数 |
+| `color_scheme` | `"light"`（默认）或 `"dark"` |
 | 渲染级 `lang` | `None` 或合法的 BCP-47 语言标签 |
 | `quality` | 0 到 100 的整数 |
 | `lossless` | 仅支持 WebP；`lossless=True` 不能与 `quality` 同时使用 |

@@ -2,8 +2,14 @@
 
 `Renderer` 是编译、测量、静态渲染、SVG、动画和可复用文档的主要入口。
 
-`Renderer(cache_max_bytes=...)` 控制每个渲染器的资源缓存，`font_cache_max_bytes` 则限制它
-通过 `cache_font` 持有的字体。字形缓存是进程级的，需要在首次使用之前单独配置。
+`Renderer(cache_max_bytes=...)` 设置图片、字形和其他渲染资源共享的预算。
+`cache_stats()` 报告该渲染器的缓存使用情况。`font_cache_max_bytes` 单独限制通过
+`cache_font` 缓存的字体。详见[缓存预算](../../guides/resources.md#cache-budgets)。
+
+`Renderer.cache_stats()` 返回 `CacheStats` 字典。其中 `memory` 的类型为
+`CacheMemoryStats`，包含当前字节数 `current` 和峰值字节数 `high`。`images` 与
+`glyphs` 的类型均为 `CacheKindStats`，包含 `current`、`hits`、`misses` 和
+`evictions`。这三种类型都可以直接从 `takumi_py` 导入。
 
 ::: takumi_py.renderer.set_glyph_cache_max_bytes
 
@@ -11,6 +17,7 @@
     options:
       members:
         - __init__
+        - cache_stats
         - render
         - rasterize
         - needs

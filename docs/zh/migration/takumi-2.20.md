@@ -1,6 +1,6 @@
 # 升级到 Takumi 2.20
 
-此检出把原生渲染器从 Takumi 2.17.1 与 `takumi-core` 0.32.0 升级到 Takumi 2.20.0 与
+2.20 版本将原生渲染器从 Takumi 2.17.1 与 `takumi-core` 0.32.0 升级到 Takumi 2.20.0 与
 `takumi-core` 0.36.0。现有 Python 渲染调用仍然可用。大部分迁移工作来自 `@font-face`
 和 HTML 级联现在可能需要的资源发现，以及检查更接近 Chromium 的输出变化。
 

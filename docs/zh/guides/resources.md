@@ -33,6 +33,45 @@ png = renderer.render_node(
 `("memory://logo", data)` 仍受支持，使用 `"auto"`。以 `data:` URI 内嵌的图片完全不需要
 提供资源。
 
+### 用图片显示字素簇 { #grapheme-images }
+
+通过 `grapheme_images` 可以用自己的图片显示文本中的 emoji 等字素簇。每个键是一个完整的
+字素簇，值应与 `images` 中对应的 `ImageResource` 的 `src` 一致。下例中的星星会随周围
+文字的字号缩放。
+
+```python
+from takumi_py import ImageResource, Renderer
+
+star = b"""<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
+  <path fill="#f59e0b" d="M12 1 15 9 23 9 17 14 19 22 12 17 5 22 7 14 1 9 9 9Z"/>
+</svg>"""
+renderer = Renderer()
+png = renderer.render_html(
+    "<div>Favorite ⭐</div>",
+    images=[ImageResource("star", star)],
+    grapheme_images={"⭐": "star"},
+)
+```
+
+使用文档 API 时，把图片字节存入文档，通过 [`LayoutOptions`](documents.md#layout-in-css-pixels)
+传入映射。下例复用上面的 `star` 和 `renderer`。
+
+```python
+from takumi_py import Document, LayoutOptions
+
+document = Document.from_html(
+    '<div class="card">Favorite ⭐</div>',
+    resources=[ImageResource("star", star)],
+    stylesheets=[
+        "@media (prefers-color-scheme: dark) {"
+        "  .card { background: black; color: white; }"
+        "}"
+    ],
+)
+layout = LayoutOptions(color_scheme="dark", grapheme_images={"⭐": "star"})
+png = renderer.render(document, layout=layout)
+```
+
 ### 原始 RGBA 像素 { #raw-rgba-pixels }
 
 像素已经按行优先解码为 RGBA 时，使用 `RawRgbaImage`，可以省去一次图像编解码往返：
@@ -349,23 +388,32 @@ HTML 元素或节点上设置 `lang`：
 
 ## 缓存预算 { #cache-budgets }
 
-`Renderer(cache_max_bytes=...)` 设置该渲染器的解码图片、缩放后的图片变体、SVG 栅格以及
-相关渲染资源共享的字节预算。以 `data:` URI 内嵌的图片也经过同一缓存解码，因此内嵌了
-logo 的模板在每个渲染器中只解码一次，而不是每次渲染都解码。默认值为 64 MiB；传入 `0`
-则不保留任何缓存。通过 `cache_font` 持有的字体另有预算 `font_cache_max_bytes`，详见
-[按需缓存字体](#caching-fonts-on-demand)。
+`Renderer(cache_max_bytes=...)` 为每个渲染器设置共享缓存预算，涵盖解码后的图片
+（包括 `data:` URI 内嵌图片）、缩放后的图片、SVG 栅格图、字形和其他渲染资源。
+默认值为 128 MiB。传入 `0` 可禁用该缓存池。通过 `cache_font` 缓存的字体使用
+[单独的预算](#caching-fonts-on-demand) `font_cache_max_bytes`。
 
-字形遮罩和轮廓使用单独的进程级缓存，默认 8 MiB。对于以 CJK 文字为主的工作负载，请在
-进程首次渲染之前配置它：
+`set_glyph_cache_max_bytes(0)` 会为之后创建的渲染器禁用字形缓存。传入任意正数即可为
+后续创建的渲染器重新启用字形缓存。该参数只起开关作用，不再单独限制字形缓存的字节数，
+也不影响已有的渲染器。
 
 ```python
 from takumi_py import Renderer, set_glyph_cache_max_bytes
 
-set_glyph_cache_max_bytes(32 * 1024 * 1024)
-renderer = Renderer(cache_max_bytes=128 * 1024 * 1024)
+set_glyph_cache_max_bytes(0)
+without_glyph_cache = Renderer()
+set_glyph_cache_max_bytes(1)
+renderer = Renderer(cache_max_bytes=64 * 1024 * 1024)
+
+renderer.render_html("<div>Hello</div>")
+stats = renderer.cache_stats()
+print(stats["memory"], stats["images"], stats["glyphs"])
 ```
 
-字形渲染开始之后再修改字形预算，不会改变已有进程级缓存的大小。
+`Renderer.cache_stats()` 返回缓存池的统计快照。`memory` 中的 `current` 和 `high` 分别表示
+估算的当前和峰值内存占用（字节）。`images` 和 `glyphs` 各自报告当前字节数（`current`）、
+命中次数（`hits`）、未命中次数（`misses`）和淘汰次数（`evictions`）。统计不包含单独的
+字体缓存。
 
 ## 生命周期 { #lifecycle }
 

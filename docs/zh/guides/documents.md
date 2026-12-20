@@ -314,6 +314,8 @@ assert len(rgba) == image.nbytes == image.stride * image.height
 | `time_ms` | `0` | 动画采样时间 |
 | `font_families` | `None` | 首选回退字体族顺序 |
 | `lang` | `None` | 用于字形整形和断行的 BCP-47 语言 |
+| `color_scheme` | `"light"` | [`prefers-color-scheme`](rendering.md#color-scheme) 媒体查询匹配的配色偏好，可选 `"light"` 或 `"dark"` |
+| `grapheme_images` | `None` | [将字素簇映射到文档资源中的图片来源](resources.md#grapheme-images) |
 
 显式尺寸必须是正的 32 位整数。`font_size` 必须是有限的正原生浮点数。`time_ms` 必须是
 非负的 64 位有符号整数。
@@ -323,6 +325,11 @@ assert len(rgba) == image.nbytes == image.stride * image.height
 取整影响。位图调用还会把
 `RasterOptions.scale` 作为设备像素比，因此即使 `LayoutOptions` 不变，位图输出与测量或
 SVG 之间的 `resolution` 媒体查询结果也可能不同。
+
+为 `needs`、`measure`、`render`、`rasterize` 和 `render_svg` 传入相同的
+`layout=LayoutOptions(color_scheme="dark", grapheme_images={"⭐": "star"})`，
+可让资源发现与输出使用一致的规则。请在文档的 `resources` 中提供
+`ImageResource("star", data)`。
 
 ## 位图输出与缩放 { #raster-output-and-scale }
 

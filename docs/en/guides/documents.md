@@ -333,6 +333,8 @@ snapshot.
 | `time_ms` | `0` | Animation sampling time |
 | `font_families` | `None` | Preferred fallback family order |
 | `lang` | `None` | BCP-47 language used for shaping and line breaking |
+| `color_scheme` | `"light"` | Preference for [`prefers-color-scheme`](rendering.md#color-scheme) media queries, either `"light"` or `"dark"` |
+| `grapheme_images` | `None` | [Map text clusters to image sources](resources.md#grapheme-images) in the document's resources |
 
 Explicit dimensions must be positive 32-bit integers. `font_size` must be a finite,
 positive native float. `time_ms` must be a non-negative signed 64-bit integer.
@@ -343,6 +345,11 @@ use the effective CSS dimensions, including the raster rounding described below.
 A raster call additionally uses `RasterOptions.scale` as its device
 pixel ratio, so `resolution` media queries can differ between raster output and
 measurement or SVG even when `LayoutOptions` is unchanged.
+
+Pass the same `layout=LayoutOptions(color_scheme="dark", grapheme_images={"⭐": "star"})`
+to `needs`, `measure`, `render`, `rasterize`, and `render_svg` so resource discovery and
+output use the same rules. Supply `ImageResource("star", data)` in the document's
+`resources`.
 
 ## Raster output and scale { #raster-output-and-scale }
 

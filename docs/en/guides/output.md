@@ -121,8 +121,9 @@ svg = Renderer().render_svg_html(
 ```
 
 SVG output takes the viewport, `font_size`, `time_ms`, images, keyframes, font families,
-and `lang`. Encoder settings, `device_pixel_ratio`, dithering, and debug borders apply
-only to raster output.
+`lang`, [`color_scheme`](rendering.md#color-scheme), and
+[`grapheme_images`](resources.md#grapheme-images). Encoder settings,
+`device_pixel_ratio`, dithering, and debug borders apply only to raster output.
 
 ## Measurement
 
