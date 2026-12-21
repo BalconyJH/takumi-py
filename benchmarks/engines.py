@@ -99,6 +99,16 @@ class TakumiHtmlEngine:
             images=tuple(scenario.images.items()) or None,
         )
 
+    def layout_only(self) -> int:
+        assert self._scenario is not None
+        node = self._renderer.measure_html(
+            self._scenario.html,
+            stylesheets=[self._scenario.css],
+            width=self._scenario.width,
+            height=self._scenario.height,
+        )
+        return int(node["height"]) if isinstance(node, dict) else int(node.height)
+
     def render_once(self) -> bytes:
         assert self._scenario is not None
         return self._renderer.render_html(
@@ -166,6 +176,11 @@ class TakumiDocumentEngine(TakumiHtmlEngine):
             scale=scale,
             quality=85 if image_format == "jpeg" else None,
         )
+
+    def layout_only(self) -> int:
+        assert self._doc is not None
+        node = self._renderer.measure(self._doc, layout=self._layout)
+        return int(node["height"]) if isinstance(node, dict) else int(node.height)
 
     def render_once(self) -> bytes:
         assert self._doc is not None
@@ -250,6 +265,14 @@ class LitehtmlEngine:
             ctypes.c_size_t,
         ]
         lib.lh_bench_add_image.restype = ctypes.c_int
+        lib.lh_bench_layout_only.argtypes = [
+            ctypes.c_void_p,
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.c_int,
+            ctypes.c_double,
+        ]
+        lib.lh_bench_layout_only.restype = ctypes.c_int
         lib.lh_bench_render_raw.argtypes = [
             ctypes.c_void_p,
             ctypes.c_char_p,
@@ -339,6 +362,21 @@ class LitehtmlEngine:
             return ctypes.string_at(out_ptr.value, out_len.value)
         finally:
             self._lib.lh_bench_free(out_ptr)
+
+    def layout_only(self) -> int:
+        assert self._scenario is not None
+        height = int(
+            self._lib.lh_bench_layout_only(
+                self._handle,
+                self._html_bytes,
+                self._scenario.width,
+                self._scenario.height,
+                float(self._scale),
+            )
+        )
+        if height < 0:
+            raise RuntimeError(f"lh_bench_layout_only failed with code {height}")
+        return height
 
     def render_once(self) -> bytes:
         assert self._scenario is not None

@@ -1,33 +1,40 @@
 #!/usr/bin/env python3
-"""Render the README 4-engine benchmark comparison card with takumi-py itself."""
+"""Render light and dark README benchmark charts in Astral uv/ty editorial style."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 from takumi_py import Renderer
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-OUTPUT_PATH = REPO_ROOT / ".github" / "assets" / "readme-bench.png"
+ASSETS_DIR = REPO_ROOT / ".github" / "assets"
 
-# (scenario, dims, takumi-doc, takumi-html, litehtml, skia-python) — PNG P50 ms
-LATENCY_ROWS: list[tuple[str, str, float, float, float, float]] = [
+# (scenario, dims, takumi-doc, takumi-html, litehtml, skia-python)
+RAW_ROWS: list[tuple[str, str, float, float, float, float]] = [
+    ("og_card", "1200x400", 1.43, 1.74, 3.14, 0.93),
+    ("image_grid", "1200x800", 1.93, 2.20, 6.14, 0.53),
+    ("text_dense", "800x1200", 2.46, 2.77, 13.89, 0.63),
+    ("dom_grid", "1200x1000", 3.87, 4.70, 20.66, 0.85),
+]
+
+PNG_ROWS: list[tuple[str, str, float, float, float, float]] = [
     ("og_card", "1200x400", 2.74, 3.13, 16.55, 15.56),
     ("image_grid", "1200x800", 3.65, 4.07, 31.37, 28.94),
     ("text_dense", "800x1200", 4.84, 5.04, 42.98, 33.93),
     ("dom_grid", "1200x1000", 6.13, 6.65, 51.75, 37.90),
 ]
 
+# (scenario, dims, takumi-doc, takumi-html, litehtml) — layout only, no raster
+LAYOUT_ROWS: list[tuple[str, str, float, float, float]] = [
+    ("og_card", "1200x400", 0.14, 0.36, 0.82),
+    ("image_grid", "1200x800", 0.66, 0.83, 4.01),
+    ("text_dense", "800x1200", 0.91, 1.19, 7.77),
+    ("dom_grid", "1200x1000", 2.40, 2.85, 15.71),
+]
+
 THROUGHPUT_GROUPS: list[tuple[str, list[tuple[str, str, float]]]] = [
-    (
-        "PNG · 4 threads",
-        [
-            ("takumi-doc", "doc", 828.1),
-            ("takumi-html", "html", 773.3),
-            ("litehtml", "lh", 126.2),
-            ("skia-python", "skia", 62.6),
-        ],
-    ),
     (
         "RAW bitmap · 4 threads",
         [
@@ -37,31 +44,120 @@ THROUGHPUT_GROUPS: list[tuple[str, list[tuple[str, str, float]]]] = [
             ("litehtml", "lh", 221.0),
         ],
     ),
+    (
+        "PNG · 4 threads",
+        [
+            ("takumi-doc", "doc", 828.1),
+            ("takumi-html", "html", 773.3),
+            ("litehtml", "lh", 126.2),
+            ("skia-python", "skia", 62.6),
+        ],
+    ),
 ]
 
 
-def _latency_html() -> str:
-    max_ms = max(max(lh, skia) for _, _, _, _, lh, skia in LATENCY_ROWS)
-    items: list[str] = []
-    for name, dims, doc_ms, html_ms, lh_ms, skia_ms in LATENCY_ROWS:
-        speedup = lh_ms / doc_ms
-        doc_w = max(3.5, 100.0 * doc_ms / max_ms)
-        html_w = max(3.5, 100.0 * html_ms / max_ms)
-        lh_w = max(3.5, 100.0 * lh_ms / max_ms)
-        skia_w = max(3.5, 100.0 * skia_ms / max_ms)
-        items.append(
+@dataclass(frozen=True, slots=True)
+class Theme:
+    name: str
+    bg: str
+    card: str
+    border: str
+    fg: str
+    fg_sub: str
+    fg_muted: str
+    track: str
+    doc: str
+    html: str
+    lh: str
+    skia: str
+
+
+LIGHT = Theme(
+    name="light",
+    bg="#ffffff",
+    card="#fafafa",
+    border="#e4e4e7",
+    fg="#18181b",
+    fg_sub="#52525b",
+    fg_muted="#71717a",
+    track="#f4f4f5",
+    doc="#e11d48",  # Takumi primary crimson
+    html="#f97316",  # Takumi secondary warm orange
+    lh="#64748b",  # Neutral cool slate
+    skia="#a1a1aa",  # Muted zinc
+)
+
+DARK = Theme(
+    name="dark",
+    bg="#0d1117",
+    card="#161b22",
+    border="#30363d",
+    fg="#f0f6fc",
+    fg_sub="#9ca3af",
+    fg_muted="#8b949e",
+    track="#21262d",
+    doc="#f43f5e",  # Takumi primary crimson (dark-calibrated)
+    html="#fb923c",  # Takumi secondary warm orange (dark-calibrated)
+    lh="#94a3b8",  # Neutral cool slate
+    skia="#52525b",  # Muted zinc
+)
+
+
+def _four_bar_rows(rows: list[tuple[str, str, float, float, float, float]]) -> str:
+    max_val = max(max(a, b, c, d) for _, _, a, b, c, d in rows)
+    parts: list[str] = []
+    for name, dims, doc_v, html_v, lh_v, skia_v in rows:
+        series = [
+            ("doc", doc_v),
+            ("html", html_v),
+            ("lh", lh_v),
+            ("skia", skia_v),
+        ]
+        best = min(doc_v, html_v, lh_v, skia_v)
+        bars = []
+        for cls, val in series:
+            w = max(2.2, 100.0 * val / max_val)
+            val_cls = "val best" if val == best else "val"
+            bars.append(
+                f'<div class="bar-line">'
+                f'  <div class="track"><div class="fill {cls}" style="width:{w:.1f}%"></div></div>'
+                f'  <span class="{val_cls}">{val:.2f} ms</span>'
+                f"</div>"
+            )
+        parts.append(
             f'<div class="row">'
-            f'  <div class="row-head">'
-            f'    <span class="row-name">{name} <span class="dims">{dims}</span></span>'
-            f'    <span class="speedup">{speedup:.1f}x vs litehtml</span>'
-            f"  </div>"
-            f'  <div class="bar-line"><div class="track"><div class="fill doc" style="width:{doc_w:.1f}%"></div></div><span class="val">{doc_ms:.2f} ms</span></div>'
-            f'  <div class="bar-line"><div class="track"><div class="fill html" style="width:{html_w:.1f}%"></div></div><span class="val">{html_ms:.2f} ms</span></div>'
-            f'  <div class="bar-line"><div class="track"><div class="fill lh" style="width:{lh_w:.1f}%"></div></div><span class="val muted">{lh_ms:.2f} ms</span></div>'
-            f'  <div class="bar-line"><div class="track"><div class="fill skia" style="width:{skia_w:.1f}%"></div></div><span class="val muted">{skia_ms:.2f} ms</span></div>'
+            f'  <div class="row-head"><span class="row-name">{name}</span>'
+            f'  <span class="dims">{dims}</span></div>'
+            f"  {''.join(bars)}"
             f"</div>"
         )
-    return "".join(items)
+    return "".join(parts)
+
+
+def _layout_rows(rows: list[tuple[str, str, float, float, float]]) -> str:
+    max_val = max(max(a, b, c) for _, _, a, b, c in rows)
+    parts: list[str] = []
+    for name, dims, doc_v, html_v, lh_v in rows:
+        series = [("doc", doc_v), ("html", html_v), ("lh", lh_v)]
+        best = min(doc_v, html_v, lh_v)
+        bars = []
+        for cls, val in series:
+            w = max(2.2, 100.0 * val / max_val)
+            val_cls = "val best" if val == best else "val"
+            bars.append(
+                f'<div class="bar-line">'
+                f'  <div class="track"><div class="fill {cls}" style="width:{w:.1f}%"></div></div>'
+                f'  <span class="{val_cls}">{val:.2f} ms</span>'
+                f"</div>"
+            )
+        parts.append(
+            f'<div class="row">'
+            f'  <div class="row-head"><span class="row-name">{name}</span>'
+            f'  <span class="dims">{dims}</span></div>'
+            f"  {''.join(bars)}"
+            f"</div>"
+        )
+    return "".join(parts)
 
 
 def _throughput_html() -> str:
@@ -70,8 +166,8 @@ def _throughput_html() -> str:
         peak = max(v for _, _, v in series)
         lines = []
         for label, cls, val in series:
-            w = max(4.0, 100.0 * val / peak)
-            val_cls = "val" if cls in {"doc", "html"} else "val muted"
+            w = max(3.0, 100.0 * val / peak)
+            val_cls = "val best" if val == peak else "val"
             lines.append(
                 f'<div class="t-line">'
                 f'  <span class="t-label">{label}</span>'
@@ -88,115 +184,122 @@ def _throughput_html() -> str:
     return "".join(blocks)
 
 
-def render_chart() -> bytes:
+def render_chart(theme: Theme) -> bytes:
     html = f"""
     <main>
       <header>
         <div class="title-block">
-          <h1>Performance Benchmark</h1>
-          <p class="subtitle">Apple Silicon (arm64, 10 CPUs) · Python 3.11 · 1x scale · takumi-py vs litehtml v0.10 vs skia-python</p>
+          <h1>Renderer Benchmark</h1>
+          <p class="subtitle">Apple Silicon (arm64, 10 CPUs) · Python 3.11 · 1x scale · Same Geist TTF · Release builds</p>
         </div>
         <div class="legend">
-          <span class="pill"><i class="dot doc"></i>takumi-doc</span>
-          <span class="pill"><i class="dot html"></i>takumi-html</span>
-          <span class="pill"><i class="dot lh"></i>litehtml</span>
-          <span class="pill"><i class="dot skia"></i>skia-python</span>
+          <span class="leg"><i class="dot doc"></i>takumi-doc</span>
+          <span class="leg"><i class="dot html"></i>takumi-html</span>
+          <span class="leg"><i class="dot lh"></i>litehtml v0.10</span>
+          <span class="leg"><i class="dot skia"></i>skia-python (2D)</span>
         </div>
       </header>
-      <section class="panels">
-        <div class="panel left">
-          <h2>End-to-End PNG Latency <span class="dims">(P50 ms, lower is better)</span></h2>
-          {_latency_html()}
+      <section class="grid">
+        <div class="panel">
+          <h2>RAW Bitmap · Layout + Raster <span class="dims">P50 ms · lower is better</span></h2>
+          {_four_bar_rows(RAW_ROWS)}
         </div>
-        <div class="panel right">
-          <h2>Concurrent Throughput <span class="dims">(og_card, higher is better)</span></h2>
+        <div class="panel">
+          <h2>End-to-End PNG <span class="dims">P50 ms · lower is better</span></h2>
+          {_four_bar_rows(PNG_ROWS)}
+        </div>
+        <div class="panel">
+          <h2>HTML/CSS Layout Only <span class="dims">P50 ms · lower is better</span></h2>
+          {_layout_rows(LAYOUT_ROWS)}
+        </div>
+        <div class="panel right-bottom">
+          <h2>4-Thread Throughput · og_card <span class="dims">img/s · higher is better</span></h2>
           {_throughput_html()}
-          <div class="note">
-            <strong>Single-thread RAW P50 (og_card):</strong> skia 0.93 ms · takumi-doc 1.43 ms · takumi-html 1.74 ms · litehtml 3.14 ms.
-            <span>Rust releases the GIL for multi-core scaling; skia-python draws directly via 2D Canvas without HTML/CSS layout.</span>
-          </div>
+          <p class="footnote">
+            skia-python draws directly via 2D Canvas without HTML/CSS parsing or layout, so it leads single-thread RAW drawing.
+            Takumi uses fast PNG encoding (larger PNG files on photo-like tiles: image_grid 69 KB vs 49-50 KB) and releases the GIL in Rust.
+          </p>
         </div>
       </section>
     </main>
     """
 
-    css = """
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    main {
-      width: 1200px; height: 590px; padding: 28px 34px 26px;
-      background: linear-gradient(115deg, #10162b, #242255);
-      color: #e2e8f0; display: flex; flex-direction: column; gap: 18px;
+    css = f"""
+    * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+    main {{
+      width: 1200px; height: 960px; padding: 28px 32px 28px;
+      background: {theme.bg}; color: {theme.fg};
+      display: flex; flex-direction: column; gap: 18px;
       font-family: "Geist", sans-serif;
-    }
-    header {
-      display: flex; align-items: center; justify-content: space-between;
-    }
-    .title-block { display: flex; flex-direction: column; gap: 4px; }
-    h1 { font-size: 26px; font-weight: 700; color: #ffffff; letter-spacing: -0.5px; }
-    .subtitle { font-size: 13px; color: #9aa9d4; }
-    .legend { display: flex; align-items: center; gap: 10px; }
-    .pill {
-      display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600;
-      color: #e2e8f0; background: rgba(15, 23, 42, 0.55);
-      border: 1px solid rgba(148, 163, 184, 0.22); border-radius: 99px;
-      padding: 5px 11px;
-    }
-    .dot { width: 9px; height: 9px; border-radius: 99px; display: block; }
-    .dot.doc { background: #5eead4; }
-    .dot.html { background: #9b93ff; }
-    .dot.lh { background: #f59e0b; }
-    .dot.skia { background: #64748b; }
+    }}
+    header {{
+      display: flex; align-items: flex-end; justify-content: space-between;
+      padding-bottom: 12px; border-bottom: 1px solid {theme.border};
+    }}
+    .title-block {{ display: flex; flex-direction: column; gap: 3px; }}
+    h1 {{ font-size: 22px; font-weight: 700; letter-spacing: -0.4px; color: {theme.fg}; }}
+    .subtitle {{ font-size: 12px; color: {theme.fg_muted}; }}
+    .legend {{ display: flex; align-items: center; gap: 16px; }}
+    .leg {{
+      display: flex; align-items: center; gap: 6px;
+      font-size: 12px; font-weight: 600; color: {theme.fg_sub};
+    }}
+    .dot {{ width: 10px; height: 10px; border-radius: 2px; display: block; }}
+    .dot.doc {{ background: {theme.doc}; }}
+    .dot.html {{ background: {theme.html}; }}
+    .dot.lh {{ background: {theme.lh}; }}
+    .dot.skia {{ background: {theme.skia}; }}
 
-    .panels { display: flex; gap: 20px; flex: 1; }
-    .panel {
-      background: rgba(12, 18, 36, 0.62);
-      border: 1px solid rgba(148, 163, 184, 0.18);
-      border-radius: 16px; padding: 18px 22px;
-      display: flex; flex-direction: column; gap: 12px;
-    }
-    .left { width: 650px; }
-    .right { flex: 1; justify-content: space-between; }
-    h2 { font-size: 15px; font-weight: 700; color: #f8fafc; }
-    .dims { font-size: 12px; font-weight: 400; color: #94a3b8; }
+    .grid {{
+      display: flex; flex-wrap: wrap; gap: 16px; width: 1136px;
+    }}
+    .panel {{
+      width: 560px; background: {theme.card};
+      border: 1px solid {theme.border}; border-radius: 10px;
+      padding: 16px 18px; display: flex; flex-direction: column; gap: 10px;
+    }}
+    .right-bottom {{ justify-content: space-between; }}
+    h2 {{
+      font-size: 14px; font-weight: 700; color: {theme.fg};
+      display: flex; align-items: baseline; justify-content: space-between;
+    }}
+    .dims {{ font-size: 11px; font-weight: 400; color: {theme.fg_muted}; }}
 
-    .row { display: flex; flex-direction: column; gap: 4px; }
-    .row-head { display: flex; justify-content: space-between; align-items: center; }
-    .row-name { font-size: 13px; font-weight: 600; color: #f1f5f9; }
-    .speedup {
-      font-size: 12px; font-weight: 700; color: #5eead4;
-      background: rgba(45, 188, 164, 0.16); padding: 1px 8px; border-radius: 99px;
-    }
-    .bar-line { display: flex; align-items: center; gap: 10px; }
-    .track {
-      flex: 1; height: 9px; border-radius: 5px;
-      background: rgba(148, 163, 184, 0.12); overflow: hidden;
-    }
-    .fill { height: 9px; border-radius: 5px; }
-    .fill.doc { background: linear-gradient(90deg, #2dbca4, #9dffe2); }
-    .fill.html { background: linear-gradient(90deg, #6461df, #b7adff); }
-    .fill.lh { background: linear-gradient(90deg, #d97706, #fbbf24); }
-    .fill.skia { background: #64748b; }
-    .val { width: 66px; text-align: right; font-size: 12px; font-weight: 600; color: #f8fafc; }
-    .val.muted { color: #94a3b8; font-weight: 500; }
+    .row {{ display: flex; flex-direction: column; gap: 3px; }}
+    .row-head {{ display: flex; justify-content: space-between; align-items: center; }}
+    .row-name {{ font-size: 12px; font-weight: 600; color: {theme.fg}; }}
+    .bar-line {{ display: flex; align-items: center; gap: 10px; }}
+    .track {{
+      flex: 1; height: 8px; border-radius: 2px;
+      background: {theme.track}; overflow: hidden;
+    }}
+    .fill {{ height: 8px; border-radius: 2px; }}
+    .fill.doc {{ background: {theme.doc}; }}
+    .fill.html {{ background: {theme.html}; }}
+    .fill.lh {{ background: {theme.lh}; }}
+    .fill.skia {{ background: {theme.skia}; }}
+    .val {{
+      width: 62px; text-align: right; font-size: 11px; font-weight: 500;
+      color: {theme.fg_muted};
+    }}
+    .val.best {{ color: {theme.fg}; font-weight: 700; }}
 
-    .t-group { display: flex; flex-direction: column; gap: 9px; }
-    .t-head { font-size: 13px; font-weight: 600; color: #cbd5e1; }
-    .t-line { display: flex; align-items: center; gap: 10px; }
-    .t-label { width: 84px; font-size: 12px; color: #cbd5e1; }
+    .t-group {{ display: flex; flex-direction: column; gap: 7px; }}
+    .t-head {{ font-size: 12px; font-weight: 600; color: {theme.fg_sub}; }}
+    .t-line {{ display: flex; align-items: center; gap: 10px; }}
+    .t-label {{ width: 82px; font-size: 11px; color: {theme.fg_sub}; }}
 
-    .note {
-      font-size: 12px; line-height: 1.45; color: #cbd5e1;
-      background: rgba(30, 41, 59, 0.55); border-radius: 10px;
-      padding: 11px 13px; border: 1px solid rgba(148, 163, 184, 0.14);
-      display: flex; flex-direction: column; gap: 4px;
-    }
-    .note strong { color: #f8fafc; }
-    .note span { color: #94a3b8; }
+    .footnote {{
+      font-size: 11px; line-height: 1.45; color: {theme.fg_muted};
+      padding-top: 8px; border-top: 1px solid {theme.border};
+    }}
     """
-    return Renderer().render_html(html, stylesheets=[css], width=1200, height=590)
+    return Renderer().render_html(html, stylesheets=[css], width=1200, height=960)
 
 
 if __name__ == "__main__":
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    OUTPUT_PATH.write_bytes(render_chart())
-    print(f"Wrote {OUTPUT_PATH}")  # noqa: T201
+    ASSETS_DIR.mkdir(parents=True, exist_ok=True)
+    for theme in (LIGHT, DARK):
+        out = ASSETS_DIR / f"readme-bench-{theme.name}.png"
+        out.write_bytes(render_chart(theme))
+        print(f"Wrote {out}")  # noqa: T201

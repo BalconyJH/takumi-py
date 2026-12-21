@@ -75,7 +75,7 @@ def assert_scope(result: dict[str, str], expected: str) -> None:
                 "AGENTS.md",
                 "zensical.toml",
                 "zensical.zh.toml",
-                ".github/assets/readme-card.png",
+                ".github/assets/readme-bench-light.png",
             ],
             "docs",
         ),

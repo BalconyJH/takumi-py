@@ -13,7 +13,6 @@ DOC_FILES = {
     b"README.md",
     b"README.zh-CN.md",
     b"AGENTS.md",
-    b".github/assets/readme-card.png",
 }
 
 SCOPE_JOBS: dict[str, list[str]] = {
@@ -33,7 +32,7 @@ def scope_for_diff(diff: bytes) -> str:
     for path in diff[:-1].split(b"\0"):
         if (
             path in DOC_FILES
-            or path.startswith(b"docs/")
+            or path.startswith((b"docs/", b".github/assets/"))
             or re.fullmatch(rb"zensical[^/]*\.toml", path)
         ):
             continue
