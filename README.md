@@ -87,9 +87,9 @@ The example above works on both 0.4.x and 0.5.x. The following capabilities are 
 
 ## Performance
 
-![Benchmark comparing takumi-py against skia-python on Apple Silicon](.github/assets/readme-bench.png)
+![Benchmark comparing takumi-py against litehtml v0.10 and skia-python on Apple Silicon](.github/assets/readme-bench.png)
 
-On Apple Silicon (arm64, Python 3.11), `takumi-py` renders 1200 × 400 PNG cards in **2.73 ms** (`compile_document` reuse) / **3.18 ms** (`render_html`) and scales to **856 PNG/s** (2,360 raw bitmaps/s) across 4 threads by releasing the GIL in Rust. See [benchmarks/](benchmarks/README.md) to reproduce locally, including the standalone `litehtml` (Cairo/Pango) C++ harness.
+On Apple Silicon (arm64, Python 3.11), `takumi-py` is **6.0×–8.9× faster than `litehtml` v0.10 (Cairo/Pango)** on end-to-end PNG rendering (**2.2×–5.6× faster** on raw uncompressed bitmaps) and scales to **828 PNG/s** (**2,077 raw bitmaps/s**) across 4 threads by releasing the GIL in Rust. See [benchmarks/](benchmarks/README.md) to reproduce locally.
 
 ## Development
 

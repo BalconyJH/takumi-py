@@ -87,9 +87,9 @@ Path("week.png").write_bytes(png)
 
 ## 性能表现
 
-![Apple Silicon 平台上 takumi-py 与 skia-python 的性能基准对比](.github/assets/readme-bench.png)
+![Apple Silicon 平台上 takumi-py、litehtml v0.10 与 skia-python 的性能基准对比](.github/assets/readme-bench.png)
 
-在 Apple Silicon（arm64，Python 3.11）上，`takumi-py` 渲染 1200 × 400 PNG 卡片的 P50 延迟为 **2.73 ms**（复用 `compile_document`）/ **3.18 ms**（`render_html`），在 Rust 中释放 GIL 后 4 线程吞吐可达 **856 PNG/s**（原始位图 **2,360 img/s**）。详见 [benchmarks/](benchmarks/README.md) 获取本地复现方法（含独立的 `litehtml` + Cairo/Pango C++ 对照实现）。
+在 Apple Silicon（arm64，Python 3.11）上，`takumi-py` 的端到端 PNG 渲染比 **`litehtml` v0.10（Cairo/Pango）快 6.0×–8.9×**（去除 PNG 编码后的原始位图快 **2.2×–5.6×**），在 Rust 中释放 GIL 后 4 线程吞吐可达 **828 PNG/s**（原始位图 **2,077 img/s**）。详见 [benchmarks/](benchmarks/README.md) 获取本地复现方法。
 
 ## 从源码构建
 
