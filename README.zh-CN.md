@@ -18,8 +18,6 @@
 
 </div>
 
-![周报卡片，展示本周完成的 523 次工作流和每天的柱状图](.github/assets/readme-card.png)
-
 ## 能力与支持矩阵
 
 | 场景 | 入口示例 | 输出格式 |
@@ -47,7 +45,7 @@ uv add "takumi-py[math]"
 
 ### 2. 渲染第一张图片
 
-将下面的脚本保存为 `report.py`，执行 `uv run python report.py`（或 `python report.py`），即可生成顶部所示的 1200 × 400 PNG。修改 `runs` 中的七个数字即可同步更新总数与柱高。
+将下面的脚本保存为 `report.py`，执行 `uv run python report.py`（或 `python report.py`），即可生成一张 1200 × 400 的 PNG 卡片（`week.png`）。修改 `runs` 中的七个数字即可同步更新总数与柱高。
 
 ```python
 from pathlib import Path
@@ -87,9 +85,16 @@ Path("week.png").write_bytes(png)
 
 ## 性能表现
 
-![Apple Silicon 平台上 takumi-py、litehtml v0.10 与 skia-python 的性能基准对比](.github/assets/readme-bench.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme-bench-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/readme-bench-light.png">
+  <img alt="Apple Silicon 平台上 takumi-py、litehtml v0.10 与 skia-python 的性能基准对比" src=".github/assets/readme-bench-light.png">
+</picture>
 
-在 Apple Silicon（arm64，Python 3.11）上，`takumi-py` 的端到端 PNG 渲染比 **`litehtml` v0.10（Cairo/Pango）快 6.0×–8.9×**（去除 PNG 编码后的原始位图快 **2.2×–5.6×**），在 Rust 中释放 GIL 后 4 线程吞吐可达 **828 PNG/s**（原始位图 **2,077 img/s**）。详见 [benchmarks/](benchmarks/README.md) 获取本地复现方法。
+- **对比 `litehtml` v0.10（Cairo/Pango）**：`takumi-py` 在纯 HTML/CSS 排版上快 **5.9×–8.5×**，原始位图渲染快 **2.2×–5.6×**，端到端 PNG 快 **6.0×–8.9×**；4 线程并发时 Rust 释放 GIL 可达 **2,077 RAW / 828 PNG img/s**，而 Cairo/Pango 受限于内部 FreeType 全局锁无法多核扩展。
+- **对比 `skia-python`（直接 2D Canvas）**：Skia 跳过 HTML/CSS 解析与排版，因此在单线程原始位图绘制上比 `takumi-py` 快 **1.5×–4.5×**（`0.53–0.93 ms`）；而在端到端 PNG 与多线程并发下，`takumi-py` 依靠快速 PNG 编码（代价是照片类贴图体积略大，`image_grid` 为 69 KB 对比 49–50 KB）与释放 GIL 领先。
+
+完整测试方法与本地复现步骤见 [benchmarks/](benchmarks/README.md)。
 
 ## 从源码构建
 

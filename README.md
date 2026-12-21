@@ -18,8 +18,6 @@ Render HTML, Jinja templates, and Python node trees to images with [Takumi](http
 
 </div>
 
-![Weekly report with 523 completed workflows and seven daily bars](.github/assets/readme-card.png)
-
 ## Capabilities and support
 
 | Workflow | Start with | Outputs |
@@ -47,7 +45,7 @@ uv add "takumi-py[math]"
 
 ### 2. Render an image
 
-Save the script below as `report.py` and run `uv run python report.py` (or `python report.py`) to produce the 1200 × 400 PNG shown at the top. Updating `runs` updates both the total and the bars.
+Save the script below as `report.py` and run `uv run python report.py` (or `python report.py`) to write a 1200 × 400 PNG card (`week.png`). Updating `runs` updates both the total and the bars.
 
 ```python
 from pathlib import Path
@@ -87,9 +85,16 @@ The example above works on both 0.4.x and 0.5.x. The following capabilities are 
 
 ## Performance
 
-![Benchmark comparing takumi-py against litehtml v0.10 and skia-python on Apple Silicon](.github/assets/readme-bench.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme-bench-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/readme-bench-light.png">
+  <img alt="Benchmark comparing takumi-py, litehtml v0.10, and skia-python on Apple Silicon" src=".github/assets/readme-bench-light.png">
+</picture>
 
-On Apple Silicon (arm64, Python 3.11), `takumi-py` is **6.0×–8.9× faster than `litehtml` v0.10 (Cairo/Pango)** on end-to-end PNG rendering (**2.2×–5.6× faster** on raw uncompressed bitmaps) and scales to **828 PNG/s** (**2,077 raw bitmaps/s**) across 4 threads by releasing the GIL in Rust. See [benchmarks/](benchmarks/README.md) to reproduce locally.
+- **vs `litehtml` v0.10 (Cairo/Pango)**: `takumi-py` is **5.9×–8.5× faster** on HTML/CSS layout only, **2.2×–5.6× faster** on raw uncompressed bitmaps, and **6.0×–8.9× faster** on end-to-end PNG output. Under 4 threads, Rust releases the GIL (`2,077` raw / `828` PNG img/s), whereas Cairo/Pango serializes on its FreeType mutex.
+- **vs `skia-python` (direct 2D Canvas)**: Because Skia skips HTML/CSS parsing and layout, it is **1.5×–4.5× faster** on single-thread raw rasterization (`0.53–0.93 ms`). On end-to-end PNG output and multi-thread workloads, `takumi-py` leads by using fast PNG encoding (trading ~35% larger PNG files on photo-like tiles: `image_grid` 69 KB vs 49–50 KB) and releasing the GIL.
+
+See [benchmarks/](benchmarks/README.md) for methodology and local reproduction.
 
 ## Development
 
