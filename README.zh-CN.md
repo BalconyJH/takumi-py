@@ -85,6 +85,12 @@ Path("week.png").write_bytes(png)
 - **深色模式、自定义表情与缓存统计**：通过 `color_scheme="dark"` 匹配深色 CSS，通过 `grapheme_images` 传入自定义字形图片，用 `Renderer.cache_stats()` 查看缓存复用情况。
 - **本地 TeX 公式排版**：安装 `math` 依赖后，[将 TeX 排版为显式 SVG 片段](examples/render_math.py)；首次缓存未命中时会在独立工作进程中启动内置 MathJax。
 
+## 性能表现
+
+![Apple Silicon 平台上 takumi-py 与 skia-python 的性能基准对比](.github/assets/readme-bench.png)
+
+在 Apple Silicon（arm64，Python 3.11）上，`takumi-py` 渲染 1200 × 400 PNG 卡片的 P50 延迟为 **2.73 ms**（复用 `compile_document`）/ **3.18 ms**（`render_html`），在 Rust 中释放 GIL 后 4 线程吞吐可达 **856 PNG/s**（原始位图 **2,360 img/s**）。详见 [benchmarks/](benchmarks/README.md) 获取本地复现方法（含独立的 `litehtml` + Cairo/Pango C++ 对照实现）。
+
 ## 从源码构建
 
 需要 **uv**、**Make** 以及 [rust-toolchain.toml](rust-toolchain.toml) 指定的 Rust 工具链。

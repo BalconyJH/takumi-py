@@ -85,6 +85,12 @@ The example above works on both 0.4.x and 0.5.x. The following capabilities are 
 - **Color schemes, custom emoji, and cache stats**: match dark-mode CSS with `color_scheme="dark"`, pass custom glyphs via `grapheme_images`, and inspect reuse with `Renderer.cache_stats()`.
 - **Local TeX formulas**: [typeset TeX](examples/render_math.py) into explicit SVG fragments with the `math` extra; bundled MathJax runs in an isolated worker on the first cache miss.
 
+## Performance
+
+![Benchmark comparing takumi-py against skia-python on Apple Silicon](.github/assets/readme-bench.png)
+
+On Apple Silicon (arm64, Python 3.11), `takumi-py` renders 1200 × 400 PNG cards in **2.73 ms** (`compile_document` reuse) / **3.18 ms** (`render_html`) and scales to **856 PNG/s** (2,360 raw bitmaps/s) across 4 threads by releasing the GIL in Rust. See [benchmarks/](benchmarks/README.md) to reproduce locally, including the standalone `litehtml` (Cairo/Pango) C++ harness.
+
 ## Development
 
 Requires **uv**, **Make**, and the Rust toolchain pinned in [rust-toolchain.toml](rust-toolchain.toml).
