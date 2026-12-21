@@ -23,21 +23,19 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(litehtml)
 
-set(LH_CONTAINERS "${litehtml_SOURCE_DIR}/containers")
+set(LH_CAIRO "${litehtml_SOURCE_DIR}/containers/cairo")
 
 add_library(litehtml_bench SHARED
   litehtml_bench.cpp
-  "${LH_CONTAINERS}/cairo/container_cairo.cpp"
-  "${LH_CONTAINERS}/cairo/cairo_borders.cpp"
-  "${LH_CONTAINERS}/cairo/cairo_color.cpp"
-  "${LH_CONTAINERS}/cairo/cairo_gradient.cpp"
-  "${LH_CONTAINERS}/cairo_pango/container_cairo_pango.cpp"
+  "${LH_CAIRO}/container_cairo.cpp"
+  "${LH_CAIRO}/cairo_borders.cpp"
+  "${LH_CAIRO}/conic_gradient.cpp"
+  "${LH_CAIRO}/container_cairo_pango.cpp"
 )
 
 target_include_directories(litehtml_bench PRIVATE
   "${litehtml_SOURCE_DIR}/include"
-  "${LH_CONTAINERS}/cairo"
-  "${LH_CONTAINERS}/cairo_pango"
+  "${LH_CAIRO}"
 )
 
 target_link_libraries(litehtml_bench PRIVATE

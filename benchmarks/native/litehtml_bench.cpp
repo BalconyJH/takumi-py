@@ -122,6 +122,7 @@ class bench_container final : public container_cairo_pango {
     void set_caption(const char* /*caption*/) override {}
     void set_base_url(const char* /*base_url*/) override {}
     void on_anchor_click(const char* /*url*/, const litehtml::element::ptr& /*el*/) override {}
+    void on_mouse_event(const litehtml::element::ptr& /*el*/, litehtml::mouse_event /*event*/) override {}
     void set_cursor(const char* /*cursor*/) override {}
     void import_css(litehtml::string& /*text*/, const litehtml::string& /*url*/,
                     litehtml::string& /*baseurl*/) override {}
