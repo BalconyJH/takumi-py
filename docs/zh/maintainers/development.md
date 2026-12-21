@@ -179,7 +179,7 @@ cargo update -w
   `DeprecationWarning` 暴露这一变化
 - 值得暴露的上游新能力：对比 Node 绑定的接口与 `Renderer`
 - 构建是否仍在 `rust-toolchain.toml` 指定的工具链之内：`rust-version` 让依赖解析停留在
-  兼容的 crate 上，通过 rustup 运行 `cargo +1.91.0 clippy --locked --all-targets` 可以
+  兼容的 crate 上，通过 rustup 运行 `cargo +1.95.0 clippy --locked --all-targets` 可以
   确认这一点
 - 源码分发包能否仍在隔离环境中重新构建出 wheel
 - 绑定在 `takumilib/assets` 下引用的资源是否发生变化。检查源码分发包是否包含

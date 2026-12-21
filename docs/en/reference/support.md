@@ -66,7 +66,7 @@ While takumi-py is at 0.x, its version numbers mean:
     remote fetching, persistent caching, or task cancellation in the application
     instead of reaching through renderer internals.
 
-[^sdist]: A source build requires Rust 1.91 or later, a Python development
+[^sdist]: A source build requires Rust 1.95 or later, a Python development
     environment, and the native dependencies of the target platform.
 
 *[ABI]: Application Binary Interface

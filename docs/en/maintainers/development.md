@@ -203,7 +203,7 @@ An upgrade must check:
   with `Renderer`
 - That the build stays within the toolchain in `rust-toolchain.toml`: `rust-version`
   keeps the resolver on compatible crates, and running
-  `cargo +1.91.0 clippy --locked --all-targets` through rustup confirms it
+  `cargo +1.95.0 clippy --locked --all-targets` through rustup confirms it
 - Whether the source distribution can still rebuild a wheel in isolation
 - Whether assets referenced by the binding under `takumilib/assets` changed. Check that
   the source distribution includes `geist-latin-wght-300-800.ttf`.
