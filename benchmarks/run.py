@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import platform
 import statistics
+import subprocess
 import sys
 import time
 
@@ -135,6 +136,30 @@ def measure_concurrency(
     )
 
 
+def _cpu_model() -> str:
+    if sys.platform == "darwin":
+        try:
+            model = subprocess.check_output(
+                ["sysctl", "-n", "machdep.cpu.brand_string"],  # noqa: S607
+                text=True,
+            ).strip()
+            if model:
+                return model
+        except (OSError, subprocess.CalledProcessError):
+            pass
+    elif sys.platform.startswith("linux"):
+        cpuinfo = Path("/proc/cpuinfo")
+        if cpuinfo.is_file():
+            for line in cpuinfo.read_text(
+                encoding="utf-8", errors="ignore"
+            ).splitlines():
+                if line.lower().startswith("model name"):
+                    _, _, value = line.partition(":")
+                    if value.strip():
+                        return value.strip()
+    return platform.processor() or platform.machine()
+
+
 def print_summary(
     engines: list[BenchEngine],
     latencies: list[LatencyResult],
@@ -146,8 +171,8 @@ def print_summary(
 ) -> None:
     print(  # noqa: T201
         f"## Environment\n\n"
-        f"- Platform: `{platform.system()} {platform.machine()}` "
-        f"({os.cpu_count()} CPUs), Python `{platform.python_version()}`\n"
+        f"- CPU: `{_cpu_model()}` ({os.cpu_count()} CPUs), "
+        f"OS: `{platform.system()} {platform.machine()}`, Python `{platform.python_version()}`\n"
         f"- Format: `{image_format.upper()}`, Scale: `{scale}x`, Iterations: `{iterations}`\n"
         + "".join(f"- `{e.name}`: `{e.version}`\n" for e in engines)
     )
@@ -307,6 +332,8 @@ def main(argv: list[str] | None = None) -> None:
     if args.json_out is not None:
         args.json_out.parent.mkdir(parents=True, exist_ok=True)
         payload = {
+            "cpu": _cpu_model(),
+            "cpus": os.cpu_count(),
             "platform": f"{platform.system()} {platform.machine()}",
             "python": platform.python_version(),
             "format": image_format,

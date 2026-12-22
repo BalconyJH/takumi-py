@@ -190,7 +190,7 @@ def render_chart(theme: Theme) -> bytes:
       <header>
         <div class="title-block">
           <h1>Renderer Benchmark</h1>
-          <p class="subtitle">Apple Silicon (arm64, 10 CPUs) · Python 3.11 · 1x scale · Same Geist TTF · Release builds</p>
+          <p class="subtitle">Apple M1 Pro (10 CPUs) · Python 3.11 · 1x scale · Same Geist TTF · Release builds</p>
         </div>
         <div class="legend">
           <span class="leg"><i class="dot doc"></i>takumi-doc</span>
