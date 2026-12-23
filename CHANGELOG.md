@@ -9,6 +9,8 @@ contributors, and the release's section is published as its GitHub Release notes
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
 ### Added
 
 - Describe renderer cache statistics with `CacheStats`, preserve the buffer type
@@ -79,6 +81,71 @@ contributors, and the release's section is published as its GitHub Release notes
   scaling. Keep the strict SVG allowlist and validate derived geometry limits.
 - Bound math process startup as part of the request deadline, reclaim cancelled
   late starts, limit TeX source nesting, and classify V8 heap exhaustion correctly.
+
+### Commits
+
+#### Features
+
+- **document:** add resource-owning compiled documents ([9d3ec92](https://github.com/BalconyJH/takumi-py/commit/9d3ec9203f6601552d38d85de60e03b451cb35cb))
+- **math:** add optional local MathJax SVG typesetting ([599e6f3](https://github.com/BalconyJH/takumi-py/commit/599e6f380cdeb19efab358f925bf8d7c8c74655d))
+- **binding:** adopt Takumi 2.20 with stack-safe static rendering ([8059939](https://github.com/BalconyJH/takumi-py/commit/805993911dad003ab8cbe9cf20388e357506024a))
+- **binding:** upgrade Takumi to 2.23.2 with color_scheme, grapheme_images, and cache_stats ([93bf26d](https://github.com/BalconyJH/takumi-py/commit/93bf26d9907b2b15857bf2eb15ed2946d81fb6df))
+
+#### Bug fixes
+
+- **math:** harden worker isolation and formula geometry ([7dc6782](https://github.com/BalconyJH/takumi-py/commit/7dc678231a1e4033ea2306ef6b0a040858d19d17))
+- **packaging:** preserve math asset bytes on Windows checkouts ([dcf391b](https://github.com/BalconyJH/takumi-py/commit/dcf391bca5ac430b19eb7b29608ed326d866771f))
+- **math:** support Alpine gcompat without affecting uv ([12f5b3d](https://github.com/BalconyJH/takumi-py/commit/12f5b3dd39b9ff2977843b5bbd24f44853e12754))
+- **bench:** build litehtml v0.10 Cairo/Pango library and add to chart ([6fa8efe](https://github.com/BalconyJH/takumi-py/commit/6fa8efe1a93ff98791d5cf97be1dc71b740f369e))
+
+#### Performance
+
+- **bench:** add standalone benchmark suite for takumi-py, litehtml, and skia ([a2b8970](https://github.com/BalconyJH/takumi-py/commit/a2b89705d0d3715fc5b3dceee5292b79a93177ad))
+- **bench:** add layout-only benchmark and light/dark chart renderer ([30d21d6](https://github.com/BalconyJH/takumi-py/commit/30d21d61d11efc546ae62499748d187b8f6f6a52))
+- **bench:** detect and report CPU model in benchmark runner and chart ([51d5768](https://github.com/BalconyJH/takumi-py/commit/51d57685f74c0ee77f0549c3ef40c8644f3d8e9e))
+
+#### Refactoring
+
+- **math:** extract worker protocol and tighten math tests ([dec0b7f](https://github.com/BalconyJH/takumi-py/commit/dec0b7f266c8576b56114e59f24060d444984883))
+
+#### Documentation
+
+- describe document and formula preview APIs ([1416d6b](https://github.com/BalconyJH/takumi-py/commit/1416d6b262a276b099c757f907779d7e0bce4b07))
+- **readme:** clarify rendering limits and preview installation ([dc6d96c](https://github.com/BalconyJH/takumi-py/commit/dc6d96c544b29dd7c3d57c87550b995926c06f8f))
+- document static rendering migration and CI execution order ([43264e4](https://github.com/BalconyJH/takumi-py/commit/43264e490bc08e6dc1b0c050c928419fc5776235))
+- rewrite READMEs, add AGENTS.md, and update 0.5.x documentation ([4a87c44](https://github.com/BalconyJH/takumi-py/commit/4a87c449fd776827d1632fe5f4400454165bcd08))
+- **readme:** add performance benchmark comparison chart ([3f17fe7](https://github.com/BalconyJH/takumi-py/commit/3f17fe72d4b6e09bc73109b1569f3c38a0c0678f))
+- **readme:** include litehtml v0.10 results in benchmark chart ([3276211](https://github.com/BalconyJH/takumi-py/commit/327621139e2704d357a825e5de1c354b328ebe97))
+- **readme:** remove workflow card and use light/dark benchmark chart ([136e70c](https://github.com/BalconyJH/takumi-py/commit/136e70c5ca27ab9093cfbcd27ab0ce010a70db57))
+- **readme:** left-align layout, compress quick start, and update benchmark chart ([b088aab](https://github.com/BalconyJH/takumi-py/commit/b088aab1827140d29d02fba23ef690ebff2f406f))
+- **readme:** switch benchmark figure to compact scatter and slopegraph ([5454203](https://github.com/BalconyJH/takumi-py/commit/54542030c476881cd3c56cce8d5d93ec30410341))
+- finalize 0.5.0 release notes and README ([9cc7bf4](https://github.com/BalconyJH/takumi-py/commit/9cc7bf4eea91a6a3af05dc65873d855e82b1a49a))
+
+#### Build
+
+- **deps-dev:** bump the python group with 4 updates ([a7a1c79](https://github.com/BalconyJH/takumi-py/commit/a7a1c797b3252d564556927093657443fc7c2aef))
+- **deps-dev:** bump ty from 0.0.91 to 0.0.95 ([9103421](https://github.com/BalconyJH/takumi-py/commit/910342100335a572582eaa16dc7c417929233f0d))
+- **deps-dev:** bump zensical from 0.0.72 to 0.0.74 ([bd7ec55](https://github.com/BalconyJH/takumi-py/commit/bd7ec55b55f49af0a0209978646d027c41193224))
+- **deps:** migrate typecheck to Pyrefly and update tooling ([dd57458](https://github.com/BalconyJH/takumi-py/commit/dd5745855b1eb9c6c5e256a153f6b250ac48a0cf))
+
+#### Continuous integration
+
+- **math:** exercise optional runtime and isolated distributions ([d946bf2](https://github.com/BalconyJH/takumi-py/commit/d946bf2583e38f78a13360c8c22d763a3eb55f2d))
+- **test:** exercise installed wheels across debug and release profiles ([f790e3a](https://github.com/BalconyJH/takumi-py/commit/f790e3a135b4df0834ba9096a547dba2b448bf06))
+- simplify release dependencies and expose required check results ([61bcd45](https://github.com/BalconyJH/takumi-py/commit/61bcd453bbb8235736fddbe816cf8cff467f2953))
+- run checks for the development branch ([3750760](https://github.com/BalconyJH/takumi-py/commit/3750760bc99b780cdf3112706b44b44ba65abb15))
+- install math runtime libraries in Alpine test containers ([49c3a4a](https://github.com/BalconyJH/takumi-py/commit/49c3a4aa1bb18a208ab9c0bd30d904b430dc72ba))
+- allow bounded cold starts in math wheel smoke ([58f3a5b](https://github.com/BalconyJH/takumi-py/commit/58f3a5b183477425d30255f257c2c3463725ff47))
+- parallelize workflows with change planning, split wheels, and dependency audit ([9e9edd1](https://github.com/BalconyJH/takumi-py/commit/9e9edd10e6fe903708a3fbd24c74ba71294f5a75))
+- add audit concurrency and bump Rust toolchain to 1.95.0 ([c9c88dc](https://github.com/BalconyJH/takumi-py/commit/c9c88dca7bc9be20bfd925284256a2fc28fe89ff))
+
+#### Chores
+
+- **deps:** bump astral-sh/setup-uv ([083b921](https://github.com/BalconyJH/takumi-py/commit/083b921aa8f1ecf3b3191e2c08104ed0cffe4661))
+
+**Full diff**: [v0.4.0...v0.5.0](https://github.com/BalconyJH/takumi-py/compare/v0.4.0...v0.5.0)
+
+**Contributors**: @BalconyJH, @dependabot
 
 ## [0.4.0] - 2026-11-07
 
