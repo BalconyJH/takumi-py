@@ -44,13 +44,19 @@ contributors, and the release's section is published as its GitHub Release notes
   render resources. `set_glyph_cache_max_bytes(0)` disables glyph caching for new
   renderers and positive values enable it. The separate `font_cache_max_bytes`
   budget still applies to fonts registered through `cache_font()`.
+- Raise the minimum Rust toolchain and `rust-version` to `1.95` to support
+  Takumi 2.23.2 (`if let` match guards).
+- Migrate strict Python type checking to Pyrefly, parallelize CI with
+  change-aware job planning and split Linux/cross-platform wheels, add a weekly
+  `pip-audit` and `cargo audit` workflow, and add a standalone `benchmarks/`
+  suite comparing `takumi-py`, `litehtml`, and `skia-python`.
 - Update Python tooling, documentation dependencies and GitHub Actions from
   Dependabot PRs #25–29.
 - Preserve Python mapping order at the Serde boundary and copy image buffers
   directly into Rust instead of expanding them into Python integer lists.
 - Share compiled stylesheets and encoded resource snapshots across document
   operations. Appending resources reuses existing native buffers. Existing renderer
-  methods remain available during the next-major preview.
+  methods remain available for backward compatibility.
 - Simplify release job dependencies while preserving all validation and publication
   gates, document CI execution order, and report each required CI layer's result.
 

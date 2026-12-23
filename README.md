@@ -57,9 +57,9 @@ Reuse a single `Renderer` across requests to keep loaded fonts and decoded image
 
 ## Features & Support
 
-- **Multiple input paths**: render [HTML + CSS](examples/render_html.py), [Jinja templates](examples/render_template.py), or [Python node trees](examples/render_node.py), or [compile once](examples/render_static.py) to inspect resource needs, measure layout, and encode one bitmap into multiple formats *(0.5.x)*.
+- **Multiple input paths**: render [HTML + CSS](examples/render_html.py), [Jinja templates](examples/render_template.py), or [Python node trees](examples/render_node.py), or [compile once](examples/render_static.py) to inspect resource needs, measure layout, and encode one bitmap into multiple formats.
 - **Rich outputs**: static images (`PNG`, `JPEG`, `WebP`, `ICO`, raw `RGBA`), [layout trees & vector `SVG`](examples/render_options_measure.py), and [animations](examples/render_animation.py) (`WebP`, `APNG`, `GIF`).
-- **Styling & math *(0.5.x)***: dark-mode CSS via `color_scheme="dark"`, custom emoji via `grapheme_images`, cache diagnostics via `Renderer.cache_stats()`, and [local TeX math](examples/render_math.py) powered by bundled MathJax in an isolated worker.
+- **Styling & math**: dark-mode CSS via `color_scheme="dark"`, custom emoji via `grapheme_images`, cache diagnostics via `Renderer.cache_stats()`, and [local TeX math](examples/render_math.py) powered by bundled MathJax in an isolated worker.
 - **Explicit, sandboxed runtime**: bundles Latin Geist; never fetches remote URLs, executes page JavaScript, or scans system fonts—[register fonts and supply images](examples/render_resources.py) explicitly.
 
 | Platform | Prebuilt `cp311-abi3` wheels | Python |

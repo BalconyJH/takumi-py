@@ -57,9 +57,9 @@ Path("card.png").write_bytes(
 
 ## 特性与平台支持
 
-- **多种输入方式**：支持 [HTML + CSS](examples/render_html.py)、[Jinja 模板](examples/render_template.py) 与 [Python 节点树](examples/render_node.py)；`0.5.x` 新增[一次编译、多次输出](examples/render_static.py)，可提前检查所需资源、测量布局并将同一张位图编码为多种格式。
+- **多种输入方式**：支持 [HTML + CSS](examples/render_html.py)、[Jinja 模板](examples/render_template.py) 与 [Python 节点树](examples/render_node.py)，并支持[一次编译、多次输出](examples/render_static.py)，可提前检查所需资源、测量布局并将同一张位图编码为多种格式。
 - **丰富的输出格式**：静态图片（`PNG`、`JPEG`、`WebP`、`ICO`、原始 `RGBA`）、[布局树与矢量 `SVG`](examples/render_options_measure.py)，以及[动画](examples/render_animation.py)（`WebP`、`APNG`、`GIF`）。
-- **主题与公式 *（0.5.x）***：通过 `color_scheme="dark"` 匹配深色模式 CSS、`grapheme_images` 传入自定义表情字形、`Renderer.cache_stats()` 查看缓存命中，以及基于独立工作进程内置 MathJax 的[本地 TeX 公式排版](examples/render_math.py)。
+- **主题与公式**：通过 `color_scheme="dark"` 匹配深色模式 CSS、`grapheme_images` 传入自定义表情字形、`Renderer.cache_stats()` 查看缓存命中，以及基于独立工作进程内置 MathJax 的[本地 TeX 公式排版](examples/render_math.py)。
 - **显式、无副作用的运行时**：内置拉丁 Geist 字体（**渲染中文请先[注册中文字体](examples/render_resources.py)**）；不会发起网络请求、执行网页 JavaScript 或扫描系统字体。
 
 | 平台 | 预构建 `cp311-abi3` Wheel | Python |
