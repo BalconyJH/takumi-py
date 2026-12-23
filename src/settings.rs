@@ -1,10 +1,14 @@
 //! Render settings, read from the Python layer's resolved `RenderOptions`.
 
+use std::sync::Arc;
+
 use pyo3::{Bound, PyAny, PyResult, exceptions::PyValueError, types::PyAnyMethods};
-use takumi::prelude::{FontFamily, Lang, Viewport};
+use std::collections::HashMap;
+use takumi::prelude::{ColorScheme, FontFamily, Lang, Viewport};
+use takumi_core::layout::inline::GraphemeImages;
 
 use crate::{
-  images::ImageInput,
+  images::{ImageInput, read_resources},
   options::DitheringAlgorithm,
   validate::{self, attr},
 };
@@ -18,9 +22,12 @@ pub(crate) struct RenderSettings {
   pub(crate) draw_debug_border: bool,
   pub(crate) time_ms: u64,
   pub(crate) dithering: DitheringAlgorithm,
-  pub(crate) images: Vec<ImageInput>,
+  pub(crate) images: Arc<[ImageInput]>,
   font_families: Option<Vec<String>>,
+  color_scheme: ColorScheme,
+  pub(crate) grapheme_images: GraphemeImages,
   pub(crate) lang: Option<Lang>,
+  pub(crate) failed_font_files: Vec<String>,
 }
 
 impl RenderSettings {
@@ -50,9 +57,22 @@ impl RenderSettings {
       draw_debug_border: attr(settings, "draw_debug_border")?,
       time_ms,
       dithering: DitheringAlgorithm::parse(&attr::<String>(settings, "dithering")?)?,
-      images: ImageInput::from_py_list(&settings.getattr("images")?)?,
+      images: read_resources(&settings.getattr("images")?)?,
       font_families: attr(settings, "font_families")?,
       lang,
+      failed_font_files: attr(settings, "failed_font_files")?,
+      color_scheme: match attr::<String>(settings, "color_scheme")?.as_str() {
+        "light" => ColorScheme::Light,
+        "dark" => ColorScheme::Dark,
+        other => {
+          return Err(PyValueError::new_err(format!(
+            "color_scheme must be 'light' or 'dark', got {other:?}"
+          )));
+        }
+      },
+      grapheme_images: attr::<HashMap<String, String>>(settings, "grapheme_images")?
+        .into_iter()
+        .collect(),
     })
   }
 
@@ -64,7 +84,9 @@ impl RenderSettings {
 
   /// SVG output has no device pixel ratio.
   pub(crate) fn svg_viewport(&self) -> Viewport {
-    Viewport::new((self.width, self.height)).with_font_size(self.font_size)
+    Viewport::new((self.width, self.height))
+      .with_font_size(self.font_size)
+      .with_color_scheme(self.color_scheme)
   }
 
   pub(crate) fn font_family(&self) -> Option<FontFamily> {

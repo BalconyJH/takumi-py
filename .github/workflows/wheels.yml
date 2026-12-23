@@ -1,0 +1,134 @@
+name: Distribution wheels
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: Wheel set to build (linux, matrix, or all)
+        type: string
+        default: all
+      source_sha:
+        description: Commit verified by the release guard
+        type: string
+        default: ""
+      release_version:
+        description: Expected version for publishing, empty for CI
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Select wheel cells
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      cells: ${{ steps.select.outputs.cells }}
+    steps:
+      - name: Select wheel targets
+        id: select
+        env:
+          MODE: ${{ inputs.mode }}
+          PLATFORMS: |
+            [
+              {"name": "linux-x86_64", "runner": "ubuntu-latest", "target": "x86_64", "manylinux": "2014"},
+              {"name": "linux-aarch64", "runner": "ubuntu-24.04-arm", "target": "aarch64", "manylinux": "2014"},
+              {"name": "musllinux-x86_64", "runner": "ubuntu-latest", "target": "x86_64", "manylinux": "musllinux_1_2", "container": "python:3.11.17-alpine3.24@sha256:5fb4bc53dd0180955e31e5245b648bbb24a4ac4ab03a1de81513642325220bcd"},
+              {"name": "musllinux-aarch64", "runner": "ubuntu-24.04-arm", "target": "aarch64", "manylinux": "musllinux_1_2", "container": "python:3.11.17-alpine3.24@sha256:5fb4bc53dd0180955e31e5245b648bbb24a4ac4ab03a1de81513642325220bcd"},
+              {"name": "macos-aarch64", "runner": "macos-15", "target": "aarch64"},
+              {"name": "macos-x86_64", "runner": "macos-15-intel", "target": "x86_64"},
+              {"name": "windows-x64", "runner": "windows-latest", "target": "x64"},
+              {"name": "windows-arm64", "runner": "windows-11-arm", "target": "aarch64"}
+            ]
+        run: |
+          cells=$(jq -ce '
+            [ .[] as $p | ("debug", "release") as $profile | $p + {profile: $profile} ]
+            | if env.MODE == "linux" then
+                map(select(.name == "linux-x86_64" and .profile == "release"))
+              elif env.MODE == "matrix" then
+                map(select((.name == "linux-x86_64" and .profile == "release") | not))
+              elif env.MODE == "all" then
+                .
+              else
+                error("unsupported mode: " + env.MODE)
+              end
+          ' <<< "$PLATFORMS")
+          echo "cells=$cells" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.cell.name }} / ${{ matrix.cell.profile }}
+    needs: plan
+    runs-on: ${{ matrix.cell.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        cell: ${{ fromJSON(needs.plan.outputs.cells) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source_sha || github.sha }}
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: ".python-version"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          enable-cache: ${{ inputs.release_version == '' }}
+          cache-dependency-glob: uv.lock
+          cache-suffix: wheel-${{ matrix.cell.profile }}-${{ matrix.cell.name }}-${{ github.event_name }}
+          version: "0.12.1"
+
+      - name: Build wheel
+        uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
+        with:
+          maturin-version: v1.15.0
+          target: ${{ matrix.cell.target }}
+          manylinux: ${{ matrix.cell.manylinux || 'auto' }}
+          args: ${{ matrix.cell.profile == 'release' && '--release' || '--profile dev' }} --locked --out dist --compatibility pypi
+          sccache: ${{ inputs.release_version == '' }}
+
+      - name: Verify installation and run regressions
+        shell: bash
+        env:
+          CONTAINER_IMAGE: ${{ matrix.cell.container }}
+          EXPECTED_VERSION: ${{ inputs.release_version }}
+        run: |
+          export EXPECTED_VERSION="${EXPECTED_VERSION:-$(uv version --short)}"
+          if [[ -z "$CONTAINER_IMAGE" ]]; then
+            bash .github/scripts/check-wheel.sh
+          else
+            docker run --rm --volume "${PWD}:/work" --workdir /work \
+              --env EXPECTED_VERSION "$CONTAINER_IMAGE" sh -euc '
+                apk add --no-cache libgcc gcompat
+                pip install --quiet --root-user-action=ignore uv==0.12.1
+                export LD_PRELOAD=/lib/libgcompat.so.0
+                sh .github/scripts/check-wheel.sh
+              '
+          fi
+
+      - name: Upload regression results
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.release_version && 'release' || 'ci' }}-regressions-${{ matrix.cell.name }}-${{ matrix.cell.profile }}
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload wheel
+        if: ${{ matrix.cell.profile == 'release' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.release_version && 'distributions' || 'ci-wheel' }}-${{ matrix.cell.name }}
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 14

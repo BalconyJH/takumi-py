@@ -183,7 +183,7 @@ def contributors(version: Version, resolver: LoginResolver) -> list[str]:
     """Authors, co-authors, and committers of the release, in first-commit order."""
     found: dict[str, None] = {}
     for commit in reversed(version.commits):
-        identities = [
+        identities: list[tuple[str, str, str | None]] = [
             (commit.author_name, commit.author_email, "author"),
             (commit.committer_name, commit.committer_email, "committer"),
         ]

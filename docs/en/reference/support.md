@@ -48,8 +48,8 @@ While takumi-py is at 0.x, its version numbers mean:
   budgeted cache that releases the least recently used ones.
 - `resource_urls()` discovers URLs without accessing the network.
 - Images accept a per-render cache hint; the binding does not provide an HTTP client.
-- Each renderer exposes a resource-cache budget; glyph caches use a separate
-  process-wide budget configured before first use.
+- Images and glyphs share a [cache budget](../guides/resources.md#cache-budgets)
+  per renderer. Fonts held by `cache_font` have a separate budget.
 
 ## Explicit exclusions
 
@@ -66,7 +66,7 @@ While takumi-py is at 0.x, its version numbers mean:
     remote fetching, persistent caching, or task cancellation in the application
     instead of reaching through renderer internals.
 
-[^sdist]: A source build requires Rust 1.91 or later, a Python development
+[^sdist]: A source build requires Rust 1.95 or later, a Python development
     environment, and the native dependencies of the target platform.
 
 *[ABI]: Application Binary Interface

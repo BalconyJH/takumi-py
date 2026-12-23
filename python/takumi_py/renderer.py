@@ -2,34 +2,47 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+import math
 from pathlib import Path
 import sys
-from typing import Any, TypeGuard, TypeVar, cast
+from typing import TypeVar
 from warnings import warn
 
+if sys.version_info >= (3, 13):
+    from typing import TypeIs
+else:
+    from typing_extensions import TypeIs
+
 from takumi_py import _core
+from takumi_py.document import CompiledDocument, Document, compile_document
+from takumi_py.html import parse_html
 from takumi_py.options import (
     UNSET,
     AnimationEncodeOptions,
     AnimationOutputFormat,
+    ColorScheme,
     DitheringAlgorithm,
     FontResourceInput,
     HtmlOptions,
     ImageOutputFormat,
     ImageResourceInput,
     KeyframesInput,
+    LayoutOptions,
+    RasterOptions,
     RenderOptions,
     UnsetType,
     native_render_settings,
 )
-from takumi_py.template import render_template_to_html
+from takumi_py.raster import RasterImage
 from takumi_py.types import (
     AnimationScene,
+    CacheStats,
     CompiledNode,
     CompiledStyleSheet,
     MeasuredNode,
     NodeInput,
     RawAnimationFrame,
+    RenderNeeds,
     measured_node_from_mapping,
     validate_node,
 )
@@ -39,9 +52,8 @@ from takumi_py.types import (
 class CompiledHtml:
     """A compiled HTML node together with its compiled stylesheets.
 
-    The current parser ignores ``<style>`` elements, so ``stylesheets`` is
-    empty. Compile document-level CSS explicitly before passing it to a
-    compiled rendering method.
+    The parser extracts ``<style>`` elements in document order and compiles their
+    CSS with the error-tolerant HTML parser. The stylesheets travel with the node.
 
     Attributes:
         node: The compiled root node.
@@ -53,14 +65,12 @@ class CompiledHtml:
 
 
 def set_glyph_cache_max_bytes(max_bytes: int) -> None:
-    """Set the process-wide glyph cache budget before the first render.
+    """Control glyph caching for subsequently created renderers.
 
     Args:
-        max_bytes: Maximum retained glyph-cache size in bytes. Use ``0`` to
-            disable retention.
-
-    The budget only applies to a glyph cache that has not been used yet, so
-    later calls do not resize it.
+        max_bytes: Use ``0`` to disable glyph caching or a positive value to enable
+            it. Since Takumi 2.23, glyphs share the renderer's ``cache_max_bytes``
+            budget. This setting no longer sets a separate byte limit.
 
     Raises:
         ValueError: If ``max_bytes`` is negative.
@@ -84,7 +94,7 @@ class Renderer:
         """Create a renderer with optional font and cache configuration.
 
         ``cache_max_bytes`` controls the renderer-local resource cache for decoded
-        images, SVG rasters, and related render resources. Pass ``0`` to disable
+        images, SVG rasters, glyphs, and related resources. Pass ``0`` to disable
         retention or ``None`` to use Takumi's default budget.
 
         ``font_cache_max_bytes`` bounds the decoded fonts that ``cache_font()`` keeps.
@@ -113,6 +123,171 @@ class Renderer:
             cache_max_bytes=cache_max_bytes,
             font_cache_max_bytes=font_cache_max_bytes,
         )
+
+    def render(
+        self,
+        document: Document | CompiledDocument,
+        *,
+        layout: LayoutOptions | None = None,
+        output: RasterOptions | None = None,
+    ) -> bytes:
+        """Render a resource-owning document to encoded or raw raster bytes.
+
+        Compile once with ``compile_document`` to reuse parsing and stylesheet
+        merging across renderers and outputs. Layout dimensions are CSS pixels;
+        ``output.scale`` multiplies explicit canvas dimensions as well as content.
+        The existing ``render_*`` entry points retain their original pixel units.
+        """
+        compiled = _compiled_document(document)
+        options = _document_options(layout, output)
+        return self._native.render_compiled(
+            compiled.node,
+            list(compiled.stylesheets),
+            native_render_settings(
+                options,
+                resources=compiled._native_resources,
+                failed_font_files=() if layout is None else layout.failed_font_files,
+            ),
+            options,
+        )
+
+    def measure(
+        self,
+        document: Document | CompiledDocument,
+        *,
+        layout: LayoutOptions | None = None,
+    ) -> MeasuredNode:
+        """Measure a resource-owning document in CSS pixels.
+
+        Measurement always uses a device pixel ratio of one. It reports layout
+        geometry, before raster output rounds painted boxes to whole pixels.
+        """
+        compiled = _compiled_document(document)
+        options = _document_options(layout)
+        return measured_node_from_mapping(
+            self._native.measure_compiled(
+                compiled.node,
+                list(compiled.stylesheets),
+                native_render_settings(
+                    options,
+                    resources=compiled._native_resources,
+                    failed_font_files=()
+                    if layout is None
+                    else layout.failed_font_files,
+                ),
+            )
+        )
+
+    def rasterize(
+        self,
+        document: Document | CompiledDocument,
+        *,
+        layout: LayoutOptions | None = None,
+        scale: float = 1.0,
+        dithering: DitheringAlgorithm = "none",
+        draw_debug_border: bool = False,
+    ) -> RasterImage:
+        """Draw once and retain a bitmap with its actual pixel dimensions.
+
+        Use ``image.encode()`` to export several formats without repeating
+        layout, resource decoding, or drawing. ``image.tobytes()`` exposes
+        straight-alpha RGBA8 together with ``size`` and ``stride``, including
+        when the canvas dimensions are inferred. Scale follows ``render``.
+        """
+        compiled = _compiled_document(document)
+        raster = RasterOptions(
+            scale=scale,
+            dithering=dithering,
+            draw_debug_border=draw_debug_border,
+        )
+        options = _document_options(layout, raster)
+        return RasterImage(
+            self._native.rasterize_compiled(
+                compiled.node,
+                list(compiled.stylesheets),
+                native_render_settings(
+                    options,
+                    resources=compiled._native_resources,
+                    failed_font_files=()
+                    if layout is None
+                    else layout.failed_font_files,
+                ),
+            )
+        )
+
+    def render_svg(
+        self,
+        document: Document | CompiledDocument,
+        *,
+        layout: LayoutOptions | None = None,
+    ) -> str:
+        """Render a resource-owning document as SVG in CSS pixels."""
+        compiled = _compiled_document(document)
+        options = _document_options(layout)
+        return self._native.render_svg_compiled(
+            compiled.node,
+            list(compiled.stylesheets),
+            native_render_settings(
+                options,
+                resources=compiled._native_resources,
+                failed_font_files=() if layout is None else layout.failed_font_files,
+            ),
+        )
+
+    def needs(
+        self,
+        document: Document | CompiledDocument,
+        *,
+        layout: LayoutOptions | None = None,
+        scale: float = 1.0,
+    ) -> RenderNeeds:
+        """Discover images and pending font files after applying the CSS cascade.
+
+        Hidden nodes and unmatched rules are excluded by Takumi. Image identifiers
+        include already supplied resources; font files are pending sources. Load
+        files explicitly, then query again to resolve fallback and SVG text needs.
+        Pass the same ``scale`` as raster output so resolution media queries and
+        viewport rounding agree. Measurement and SVG use the default scale of one.
+        This does not paint or access the network.
+        """
+        compiled = _compiled_document(document)
+        options = _document_options(layout, RasterOptions(scale=scale))
+        images, faces, font_files = self._native.needs_compiled(
+            compiled.node,
+            list(compiled.stylesheets),
+            native_render_settings(
+                options,
+                resources=compiled._native_resources,
+                failed_font_files=() if layout is None else layout.failed_font_files,
+            ),
+        )
+        return RenderNeeds(tuple(images), tuple(faces), tuple(font_files))
+
+    def load_font_file(self, url: str, data: bytes) -> None:
+        """Supply bytes for a CSS ``@font-face src`` URL without fetching it.
+
+        CSS supplies the family and face descriptors. The renderer owns loaded
+        files until ``forget_font_file`` or ``clear_fonts``; these files are
+        separate from the ``cache_font`` budget for manually registered families.
+        """
+        if not isinstance(url, str) or not url:
+            raise ValueError("url must be a non-empty string")
+        if not isinstance(data, bytes):
+            raise TypeError("font file data must be bytes")
+        self._native.load_font_file(url, data)
+
+    def forget_font_file(self, url: str) -> bool:
+        """Release a supplied CSS font file, so its URL is pending again."""
+        return self._native.forget_font_file(url)
+
+    def cache_stats(self) -> CacheStats:
+        """Return a snapshot of this renderer's shared resource cache.
+
+        ``memory`` reports estimated current and peak (``high``) bytes. Both
+        ``images`` and ``glyphs`` report current bytes, hits, misses and evictions.
+        The separate family cache managed by ``cache_font`` is excluded.
+        """
+        return self._native.cache_stats()
 
     def compile_node(
         self,
@@ -286,6 +461,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> bytes:
         """Render a compiled node to an encoded image or raw RGBA bytes.
 
@@ -311,6 +488,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             Encoded image bytes, or raw RGBA pixels when ``format="raw"``.
@@ -337,6 +516,8 @@ class Renderer:
             keyframes=keyframes,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
         return self._native.render_compiled(
             node,
@@ -362,6 +543,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> MeasuredNode:
         """Measure a compiled node without encoding an image.
 
@@ -384,6 +567,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             An immutable measurement tree with geometry and shaped text runs.
@@ -406,6 +591,8 @@ class Renderer:
             keyframes=keyframes,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
         measured = self._native.measure_compiled(
             node,
@@ -419,7 +606,7 @@ class Renderer:
         node: NodeInput,
         *,
         stylesheets: Sequence[str] | None = None,
-        keyframes: KeyframesInput | None = None,
+        keyframes: KeyframesInput | UnsetType | None = UNSET,
         options: RenderOptions | None = None,
         width: int | UnsetType | None = UNSET,
         height: int | UnsetType | None = UNSET,
@@ -434,6 +621,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
         validate: bool = False,
     ) -> bytes:
         """Compile and render a Python node mapping.
@@ -443,7 +632,8 @@ class Renderer:
         Args:
             node: Node mapping accepted by Takumi.
             stylesheets: CSS source strings compiled with strict parsing.
-            keyframes: Structured animation rules appended after ``stylesheets``.
+            keyframes: Structured animation rules, ``None`` to clear them, or
+                ``UNSET`` to inherit ``options.keyframes``.
             options: Base render configuration.
             width: Output viewport width, or ``None`` for intrinsic sizing.
             height: Output viewport height, or ``None`` for intrinsic sizing.
@@ -458,6 +648,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
             validate: Validate and normalize ``node`` in Python before compilation.
 
         Returns:
@@ -471,10 +663,11 @@ class Renderer:
             UnsupportedFormatError: If the requested output cannot be encoded.
         """
         compiled = self.compile_node(node, validate=validate)
-        compiled_stylesheets = self._compile_stylesheets(stylesheets, keyframes)
+        compiled_stylesheets = self._compile_stylesheets(stylesheets)
         return self.render_compiled(
             compiled,
             stylesheets=compiled_stylesheets,
+            keyframes=keyframes,
             options=options,
             width=width,
             height=height,
@@ -489,6 +682,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def measure_node(
@@ -496,7 +691,7 @@ class Renderer:
         node: NodeInput,
         *,
         stylesheets: Sequence[str] | None = None,
-        keyframes: KeyframesInput | None = None,
+        keyframes: KeyframesInput | UnsetType | None = UNSET,
         options: RenderOptions | None = None,
         width: int | UnsetType | None = UNSET,
         height: int | UnsetType | None = UNSET,
@@ -508,6 +703,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
         validate: bool = False,
     ) -> MeasuredNode:
         """Compile and measure a Python node mapping without encoding an image.
@@ -517,7 +714,8 @@ class Renderer:
         Args:
             node: Node mapping accepted by Takumi.
             stylesheets: CSS source strings compiled with strict parsing.
-            keyframes: Structured animation rules appended after ``stylesheets``.
+            keyframes: Structured animation rules, ``None`` to clear them, or
+                ``UNSET`` to inherit ``options.keyframes``.
             options: Base render configuration.
             width: Layout viewport width, or ``None`` for intrinsic sizing.
             height: Layout viewport height, or ``None`` for intrinsic sizing.
@@ -529,6 +727,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
             validate: Validate and normalize ``node`` in Python before compilation.
 
         Returns:
@@ -541,10 +741,11 @@ class Renderer:
             RenderError: If layout or measurement fails.
         """
         compiled = self.compile_node(node, validate=validate)
-        compiled_stylesheets = self._compile_stylesheets(stylesheets, keyframes)
+        compiled_stylesheets = self._compile_stylesheets(stylesheets)
         return self.measure_compiled(
             compiled,
             stylesheets=compiled_stylesheets,
+            keyframes=keyframes,
             options=options,
             width=width,
             height=height,
@@ -556,6 +757,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def compile_html(
@@ -572,21 +775,16 @@ class Renderer:
                 element depth. Defaults to ``HtmlOptions``.
 
         Returns:
-            The compiled root node and a stylesheet bundle. The current parser
-            returns an empty bundle because ``<style>`` elements are ignored.
+            The compiled root node and the embedded ``<style>`` stylesheet bundle.
 
         Raises:
             HtmlParseError: If the HTML cannot be parsed or exceeds configured
                 limits.
         """
-        resolved_html_options = html_options or HtmlOptions()
+        parsed = parse_html(html, options=html_options)
         return CompiledHtml(
-            node=self._native.compile_html(
-                html,
-                presets=resolved_html_options.presets,
-                tailwind_property=resolved_html_options.tailwind_property,
-                max_depth=resolved_html_options.max_depth,
-            )
+            node=parsed.node,
+            stylesheets=parsed.stylesheets,
         )
 
     def render_html(
@@ -594,7 +792,7 @@ class Renderer:
         html: str,
         *,
         stylesheets: Sequence[str] | None = None,
-        keyframes: KeyframesInput | None = None,
+        keyframes: KeyframesInput | UnsetType | None = UNSET,
         html_options: HtmlOptions | None = None,
         options: RenderOptions | None = None,
         width: int | UnsetType | None = UNSET,
@@ -610,6 +808,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> bytes:
         """Parse HTML and render it to an encoded image or raw RGBA bytes.
 
@@ -620,7 +820,8 @@ class Renderer:
         Args:
             html: HTML fragment or document source.
             stylesheets: Additional CSS source strings applied in order.
-            keyframes: Structured animation rules appended after ``stylesheets``.
+            keyframes: Structured animation rules, ``None`` to clear them, or
+                ``UNSET`` to inherit ``options.keyframes``.
             html_options: HTML parsing configuration.
             options: Base render configuration.
             width: Output viewport width, or ``None`` for intrinsic sizing.
@@ -636,6 +837,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             Encoded image bytes, or raw RGBA pixels when ``format="raw"``.
@@ -650,13 +853,13 @@ class Renderer:
             html,
             html_options=html_options,
         )
-        compiled_stylesheets = compiled.stylesheets + self._compile_html_stylesheets(
-            stylesheets,
-            keyframes,
+        compiled_stylesheets = (
+            self._compile_html_stylesheets(stylesheets) + compiled.stylesheets
         )
         return self.render_compiled(
             compiled.node,
             stylesheets=compiled_stylesheets,
+            keyframes=keyframes,
             options=options,
             width=width,
             height=height,
@@ -671,6 +874,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def measure_html(
@@ -678,7 +883,7 @@ class Renderer:
         html: str,
         *,
         stylesheets: Sequence[str] | None = None,
-        keyframes: KeyframesInput | None = None,
+        keyframes: KeyframesInput | UnsetType | None = UNSET,
         html_options: HtmlOptions | None = None,
         options: RenderOptions | None = None,
         width: int | UnsetType | None = UNSET,
@@ -691,6 +896,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> MeasuredNode:
         """Parse and measure HTML without encoding an image.
 
@@ -701,7 +908,8 @@ class Renderer:
         Args:
             html: HTML fragment or document source.
             stylesheets: Additional CSS source strings applied in order.
-            keyframes: Structured animation rules appended after ``stylesheets``.
+            keyframes: Structured animation rules, ``None`` to clear them, or
+                ``UNSET`` to inherit ``options.keyframes``.
             html_options: HTML parsing configuration.
             options: Base render configuration.
             width: Layout viewport width, or ``None`` for intrinsic sizing.
@@ -714,6 +922,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             An immutable measurement tree with geometry and shaped text runs.
@@ -728,13 +938,13 @@ class Renderer:
             html,
             html_options=html_options,
         )
-        compiled_stylesheets = compiled.stylesheets + self._compile_html_stylesheets(
-            stylesheets,
-            keyframes,
+        compiled_stylesheets = (
+            self._compile_html_stylesheets(stylesheets) + compiled.stylesheets
         )
         return self.measure_compiled(
             compiled.node,
             stylesheets=compiled_stylesheets,
+            keyframes=keyframes,
             options=options,
             width=width,
             height=height,
@@ -746,6 +956,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def render_template(
@@ -755,7 +967,7 @@ class Renderer:
         *,
         template_dir: str | Path = ".",
         stylesheets: Sequence[str] | None = None,
-        keyframes: KeyframesInput | None = None,
+        keyframes: KeyframesInput | UnsetType | None = UNSET,
         html_options: HtmlOptions | None = None,
         options: RenderOptions | None = None,
         width: int | UnsetType | None = UNSET,
@@ -771,6 +983,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> bytes:
         """Render a Jinja template through the HTML pipeline.
 
@@ -783,7 +997,8 @@ class Renderer:
             context: Values exposed to the Jinja template.
             template_dir: Root directory used to load templates.
             stylesheets: Additional CSS source strings applied in order.
-            keyframes: Structured animation rules appended after ``stylesheets``.
+            keyframes: Structured animation rules, ``None`` to clear them, or
+                ``UNSET`` to inherit ``options.keyframes``.
             html_options: HTML parsing configuration.
             options: Base render configuration.
             width: Output viewport width, or ``None`` for intrinsic sizing.
@@ -799,6 +1014,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             Encoded image bytes, or raw RGBA pixels when ``format="raw"``.
@@ -809,6 +1026,8 @@ class Renderer:
             RenderError: If layout or rendering fails.
             UnsupportedFormatError: If the requested output cannot be encoded.
         """
+        from takumi_py.template import render_template_to_html
+
         html = render_template_to_html(
             template_name, context, template_dir=template_dir
         )
@@ -831,6 +1050,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def render_svg_compiled(
@@ -847,6 +1068,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> str:
         """Render a compiled node as an SVG document.
 
@@ -866,6 +1089,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             A complete SVG document as Unicode text.
@@ -884,6 +1109,8 @@ class Renderer:
             keyframes=keyframes,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
         return self._native.render_svg_compiled(
             node,
@@ -896,7 +1123,7 @@ class Renderer:
         node: NodeInput,
         *,
         stylesheets: Sequence[str] | None = None,
-        keyframes: KeyframesInput | None = None,
+        keyframes: KeyframesInput | UnsetType | None = UNSET,
         options: RenderOptions | None = None,
         width: int | UnsetType | None = UNSET,
         height: int | UnsetType | None = UNSET,
@@ -905,6 +1132,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
         validate: bool = False,
     ) -> str:
         """Compile a Python node mapping and render it as SVG.
@@ -914,7 +1143,8 @@ class Renderer:
         Args:
             node: Node mapping accepted by Takumi.
             stylesheets: CSS source strings compiled with strict parsing.
-            keyframes: Structured animation rules appended after ``stylesheets``.
+            keyframes: Structured animation rules, ``None`` to clear them, or
+                ``UNSET`` to inherit ``options.keyframes``.
             options: Base render configuration.
             width: SVG viewport width, or ``None`` for intrinsic sizing.
             height: SVG viewport height, or ``None`` for intrinsic sizing.
@@ -923,6 +1153,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
             validate: Validate and normalize ``node`` in Python before compilation.
 
         Returns:
@@ -935,10 +1167,11 @@ class Renderer:
             RenderError: If layout or SVG generation fails.
         """
         compiled = self.compile_node(node, validate=validate)
-        compiled_stylesheets = self._compile_stylesheets(stylesheets, keyframes)
+        compiled_stylesheets = self._compile_stylesheets(stylesheets)
         return self.render_svg_compiled(
             compiled,
             stylesheets=compiled_stylesheets,
+            keyframes=keyframes,
             options=options,
             width=width,
             height=height,
@@ -947,6 +1180,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def render_svg_html(
@@ -954,7 +1189,7 @@ class Renderer:
         html: str,
         *,
         stylesheets: Sequence[str] | None = None,
-        keyframes: KeyframesInput | None = None,
+        keyframes: KeyframesInput | UnsetType | None = UNSET,
         html_options: HtmlOptions | None = None,
         options: RenderOptions | None = None,
         width: int | UnsetType | None = UNSET,
@@ -964,6 +1199,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> str:
         """Parse HTML and render it as an SVG document.
 
@@ -974,7 +1211,8 @@ class Renderer:
         Args:
             html: HTML fragment or document source.
             stylesheets: Additional CSS source strings applied in order.
-            keyframes: Structured animation rules appended after ``stylesheets``.
+            keyframes: Structured animation rules, ``None`` to clear them, or
+                ``UNSET`` to inherit ``options.keyframes``.
             html_options: HTML parsing configuration.
             options: Base render configuration.
             width: SVG viewport width, or ``None`` for intrinsic sizing.
@@ -984,6 +1222,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             A complete SVG document as Unicode text.
@@ -997,13 +1237,13 @@ class Renderer:
             html,
             html_options=html_options,
         )
-        compiled_stylesheets = compiled.stylesheets + self._compile_html_stylesheets(
-            stylesheets,
-            keyframes,
+        compiled_stylesheets = (
+            self._compile_html_stylesheets(stylesheets) + compiled.stylesheets
         )
         return self.render_svg_compiled(
             compiled.node,
             stylesheets=compiled_stylesheets,
+            keyframes=keyframes,
             options=options,
             width=width,
             height=height,
@@ -1012,6 +1252,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def render_svg_template(
@@ -1021,7 +1263,7 @@ class Renderer:
         *,
         template_dir: str | Path = ".",
         stylesheets: Sequence[str] | None = None,
-        keyframes: KeyframesInput | None = None,
+        keyframes: KeyframesInput | UnsetType | None = UNSET,
         html_options: HtmlOptions | None = None,
         options: RenderOptions | None = None,
         width: int | UnsetType | None = UNSET,
@@ -1031,6 +1273,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
     ) -> str:
         """Render a Jinja template as an SVG document through the HTML pipeline.
 
@@ -1039,7 +1283,8 @@ class Renderer:
             context: Values exposed to the Jinja template.
             template_dir: Root directory used to load templates.
             stylesheets: Additional CSS source strings applied in order.
-            keyframes: Structured animation rules appended after ``stylesheets``.
+            keyframes: Structured animation rules, ``None`` to clear them, or
+                ``UNSET`` to inherit ``options.keyframes``.
             html_options: HTML parsing configuration.
             options: Base render configuration.
             width: SVG viewport width, or ``None`` for intrinsic sizing.
@@ -1049,6 +1294,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
 
         Returns:
             A complete SVG document as Unicode text.
@@ -1058,6 +1305,8 @@ class Renderer:
             HtmlParseError: If the rendered HTML cannot be parsed.
             RenderError: If layout or SVG generation fails.
         """
+        from takumi_py.template import render_template_to_html
+
         html = render_template_to_html(
             template_name, context, template_dir=template_dir
         )
@@ -1074,6 +1323,8 @@ class Renderer:
             images=images,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
 
     def render_sequence_at_time(
@@ -1082,7 +1333,7 @@ class Renderer:
         time_ms: int,
         *,
         stylesheets: Sequence[str] | None = None,
-        keyframes: KeyframesInput | None = None,
+        keyframes: KeyframesInput | UnsetType | None = UNSET,
         options: RenderOptions | None = None,
         width: int | UnsetType | None = UNSET,
         height: int | UnsetType | None = UNSET,
@@ -1096,6 +1347,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
         validate: bool = False,
     ) -> bytes:
         """Render the active scene in a timed sequence at one instant.
@@ -1108,7 +1361,8 @@ class Renderer:
                 already be compiled.
             time_ms: Sequence sampling time in milliseconds.
             stylesheets: CSS source strings compiled with strict parsing.
-            keyframes: Structured animation rules appended after ``stylesheets``.
+            keyframes: Structured animation rules, ``None`` to clear them, or
+                ``UNSET`` to inherit ``options.keyframes``.
             options: Base render configuration.
             width: Output viewport width, or ``None`` for intrinsic sizing.
             height: Output viewport height, or ``None`` for intrinsic sizing.
@@ -1122,6 +1376,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
             validate: Validate and normalize uncompiled scene nodes in Python.
 
         Returns:
@@ -1149,11 +1405,16 @@ class Renderer:
             keyframes=keyframes,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
         return self._native.render_sequence_at_time_compiled(
             self._compile_animation_scenes(scenes, validate=validate),
             time_ms,
-            self._compile_stylesheets(stylesheets, render_options.keyframes),
+            self._with_keyframes(
+                self._compile_stylesheets(stylesheets),
+                render_options.keyframes,
+            ),
             native_render_settings(render_options, time_ms=0),
             render_options,
         )
@@ -1163,7 +1424,7 @@ class Renderer:
         scenes: Sequence[AnimationScene],
         *,
         stylesheets: Sequence[str] | None = None,
-        keyframes: KeyframesInput | None = None,
+        keyframes: KeyframesInput | UnsetType | None = UNSET,
         options: RenderOptions | None = None,
         encode_options: AnimationEncodeOptions | None = None,
         width: int | UnsetType | None = UNSET,
@@ -1175,6 +1436,8 @@ class Renderer:
         images: Sequence[ImageResourceInput] | UnsetType | None = UNSET,
         font_families: Sequence[str] | UnsetType | None = UNSET,
         lang: str | UnsetType | None = UNSET,
+        color_scheme: ColorScheme | UnsetType = UNSET,
+        grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
         fps: int = 30,
         format: AnimationOutputFormat | UnsetType = UNSET,
         quality: int | UnsetType | None = UNSET,
@@ -1194,7 +1457,8 @@ class Renderer:
             scenes: Ordered nodes and their durations in milliseconds. Nodes may
                 already be compiled.
             stylesheets: CSS source strings compiled with strict parsing.
-            keyframes: Structured animation rules appended after ``stylesheets``.
+            keyframes: Structured animation rules, ``None`` to clear them, or
+                ``UNSET`` to inherit ``options.keyframes``.
             options: Base render configuration shared by every frame.
             encode_options: Base animation encoder configuration.
             width: Output viewport width, or ``None`` for intrinsic sizing.
@@ -1206,6 +1470,8 @@ class Renderer:
             images: Per-render image resources addressable by their ``src`` values.
             font_families: Preferred fallback font-family order.
             lang: Document language used for text shaping and font selection.
+            color_scheme: Preferred scheme for CSS ``prefers-color-scheme`` queries.
+            grapheme_images: Maps grapheme clusters to ``src`` values in ``images``.
             fps: Number of frames rendered per second: at most 90 for WebP and
                 APNG and at most 50 for GIF, whose decoders clamp shorter frame
                 delays.
@@ -1243,6 +1509,8 @@ class Renderer:
             keyframes=keyframes,
             font_families=font_families,
             lang=lang,
+            color_scheme=color_scheme,
+            grapheme_images=grapheme_images,
         )
         resolved_encode_options = resolve_animation_encode_options(
             encode_options,
@@ -1256,7 +1524,10 @@ class Renderer:
         )
         return self._native.render_animation_compiled(
             self._compile_animation_scenes(scenes, validate=validate),
-            self._compile_stylesheets(stylesheets, render_options.keyframes),
+            self._with_keyframes(
+                self._compile_stylesheets(stylesheets),
+                render_options.keyframes,
+            ),
             native_render_settings(render_options, time_ms=0),
             fps,
             resolved_encode_options,
@@ -1315,26 +1586,20 @@ class Renderer:
     def _compile_stylesheets(
         self,
         stylesheets: Sequence[str] | None,
-        keyframes: KeyframesInput | None = None,
     ) -> tuple[CompiledStyleSheet, ...]:
-        """Strictly compile node CSS followed by optional keyframes."""
-        return self._with_keyframes(
-            [self.compile_stylesheet(stylesheet) for stylesheet in stylesheets or ()],
-            keyframes,
+        """Strictly compile node CSS."""
+        return tuple(
+            self.compile_stylesheet(stylesheet) for stylesheet in stylesheets or ()
         )
 
     def _compile_html_stylesheets(
         self,
         stylesheets: Sequence[str] | None,
-        keyframes: KeyframesInput | None = None,
     ) -> tuple[CompiledStyleSheet, ...]:
-        """Lossily compile HTML CSS followed by optional keyframes."""
-        return self._with_keyframes(
-            [
-                self.compile_stylesheet_lossy(stylesheet)
-                for stylesheet in stylesheets or ()
-            ],
-            keyframes,
+        """Lossily compile HTML CSS."""
+        return tuple(
+            self.compile_stylesheet_lossy(stylesheet)
+            for stylesheet in stylesheets or ()
         )
 
     def _with_keyframes(
@@ -1369,7 +1634,7 @@ class Renderer:
         """Return a compiled node, compiling the input only when necessary."""
         if is_compiled_node(node):
             return node
-        return self.compile_node(cast(NodeInput, node), validate=validate)
+        return self.compile_node(node, validate=validate)
 
 
 def resolve_render_options(
@@ -1389,6 +1654,8 @@ def resolve_render_options(
     keyframes: KeyframesInput | UnsetType | None = UNSET,
     font_families: Sequence[str] | UnsetType | None = UNSET,
     lang: str | UnsetType | None = UNSET,
+    color_scheme: ColorScheme | UnsetType = UNSET,
+    grapheme_images: Mapping[str, str] | UnsetType | None = UNSET,
 ) -> RenderOptions:
     """Apply the explicit keyword overrides, those not ``UNSET``, to ``options``."""
     resolved = apply_overrides(
@@ -1407,6 +1674,8 @@ def resolve_render_options(
         keyframes=keyframes,
         font_families=font_families,
         lang=lang,
+        color_scheme=color_scheme,
+        grapheme_images=grapheme_images,
     )
     if resolved.dithering == "floyd-steinberg":
         warn_deprecated(
@@ -1447,11 +1716,56 @@ def apply_overrides(options: _OptionsT, **overrides: object) -> _OptionsT:
     updates = {name: value for name, value in overrides.items() if value is not UNSET}
     if not updates:
         return options
-    return replace(options, **cast(Any, updates))
+    return replace(options, **updates)
 
 
-def is_compiled_node(node: object) -> TypeGuard[CompiledNode]:
+def is_compiled_node(node: object) -> TypeIs[CompiledNode]:
     return isinstance(node, _core.CompiledNode)
+
+
+def _compiled_document(document: Document | CompiledDocument) -> CompiledDocument:
+    if isinstance(document, CompiledDocument):
+        return document
+    if not isinstance(document, Document):
+        raise TypeError("expected Document or CompiledDocument")
+    return compile_document(document)
+
+
+def _raster_dimension(value: int | None, scale: float) -> int | None:
+    if value is None:
+        return None
+    scaled = value * scale
+    if not math.isfinite(scaled) or scaled > 2**32 - 1:
+        raise ValueError("scaled canvas dimension exceeds the native 32-bit limit")
+    return math.ceil(scaled)
+
+
+def _document_options(
+    layout: LayoutOptions | None,
+    output: RasterOptions | None = None,
+) -> RenderOptions:
+    if layout is not None and not isinstance(layout, LayoutOptions):
+        raise TypeError("layout must be a LayoutOptions value or None")
+    if output is not None and not isinstance(output, RasterOptions):
+        raise TypeError("output must be a RasterOptions value or None")
+    layout = LayoutOptions() if layout is None else layout
+    output = RasterOptions() if output is None else output
+    return resolve_render_options(
+        width=_raster_dimension(layout.width, output.scale),
+        height=_raster_dimension(layout.height, output.scale),
+        font_size=layout.font_size,
+        time_ms=layout.time_ms,
+        font_families=layout.font_families,
+        lang=layout.lang,
+        color_scheme=layout.color_scheme,
+        grapheme_images=layout.grapheme_images,
+        device_pixel_ratio=output.scale,
+        format=output.format,
+        quality=output.quality,
+        lossless=output.lossless,
+        dithering=output.dithering,
+        draw_debug_border=output.draw_debug_border,
+    )
 
 
 _PACKAGE_DIR = Path(__file__).resolve().parent

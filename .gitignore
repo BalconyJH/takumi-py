@@ -144,22 +144,14 @@ venv.bak/
 /site
 /site-zh
 
-# mypy
-.mypy_cache/
-.dmypy.json
-dmypy.json
-
-# Pyre type checker
-.pyre/
-
-# pytype static type analyzer
-.pytype/
-
 # Cython debug symbols
 cython_debug/
 
 # Example outputs
 examples/output/
+
+# Build-only MathJax dependencies; checked-in bundle is under python/.
+tools/mathjax/node_modules/
 
 # PyCharm
 #  JetBrains specific template is maintained in a separate JetBrains.gitignore that can
@@ -167,3 +159,7 @@ examples/output/
 #  and can be added to the global gitignore or merged into this file.  For a more nuclear
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 .idea/
+
+# Benchmark build artifacts and isolated venv
+.venv-bench/
+benchmarks/.build/

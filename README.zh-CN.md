@@ -1,139 +1,95 @@
 # takumi-py
 
-[English](https://github.com/BalconyJH/takumi-py/blob/main/README.md) | **简体中文**
+[![PyPI 版本](https://img.shields.io/pypi/v/takumi-py?logo=pypi&logoColor=white)](https://pypi.org/project/takumi-py/)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)](#快速开始)
+[![CI 状态](https://img.shields.io/github/actions/workflow/status/BalconyJH/takumi-py/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white)](https://github.com/BalconyJH/takumi-py/actions/workflows/ci.yml?query=branch%3Amain)
+[![许可证](https://img.shields.io/badge/license-GPL--3.0--or--later-28785F)](LICENSE)
+[![类型检查：Pyrefly](https://img.shields.io/badge/types-Pyrefly-3776AB?logo=python&logoColor=white)](pyproject.toml)
+[![格式检查：Ruff 和 rustfmt](https://img.shields.io/badge/format-Ruff%20%2B%20rustfmt-654FF0?logo=ruff&logoColor=white)](.github/workflows/ci.yml)
+[![文档部署](https://img.shields.io/github/deployments/BalconyJH/takumi-py/github-pages?label=docs&logo=githubpages&logoColor=white)](https://balconyjh.github.io/takumi-py/zh/)
+[![本地检查：prek](https://img.shields.io/badge/hooks-prek-F05032?logo=git&logoColor=white)](prek.toml)
 
-通过 Python 调用 [Takumi](https://github.com/kane50613/takumi) Rust 渲染器，生成社交分享卡片、
-报表等图片。无需浏览器运行时，即可把节点树、HTML 或 Jinja 模板渲染为位图、SVG 和动画。
+用 Python 在进程内将 HTML、Jinja 模板和节点树渲染为图片。底层基于 Rust 编写的 [Takumi](https://github.com/kane50613/takumi)，无需启动浏览器。
 
-需要 Python 3.11+。
-已发布版本见 [PyPI](https://pypi.org/project/takumi-py/) 和
-[GitHub Releases](https://github.com/BalconyJH/takumi-py/releases)。
+[English](README.md) · **简体中文** · [中文文档](https://balconyjh.github.io/takumi-py/zh/) · [示例](examples/) · [变更日志](CHANGELOG.md) · [版本发布](https://github.com/BalconyJH/takumi-py/releases)
 
-## 功能
+## 性能表现
 
-- **三种输入模型**：类型化节点树、由 Rust 解析的 HTML，以及支持自定义过滤器或调用方
-  自有环境的 Jinja 模板。
-- **静态输出**：PNG、JPEG、WebP、ICO、原始 RGBA 和 SVG；布局测量返回类型化的树。
-- **动画**：对 CSS 或结构化关键帧采样、渲染场景序列，或将原始帧编码为 WebP、APNG 和 GIF。
-- **字体与图片**：显式提供图片字节，支持原始 RGBA 图片源、字体子集、回退栈和按语言的
-  文本整形。
-- **复用与缓存**：已编译节点与样式表、带预算的图片和字体缓存，以及可配置的进程级字形
-  缓存。
-- **Python 类型支持**：提供 PEP 561 类型信息和原生扩展存根。
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/readme-bench-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset=".github/assets/readme-bench-light.png">
+  <img alt="Apple M1 Pro 平台上 takumi-py、litehtml v0.10 与 skia-python 的性能基准对比" src=".github/assets/readme-bench-light.png">
+</picture>
 
-## 安装
+- **对比 `litehtml` v0.10（Cairo/Pango）**：`takumi-py` 在纯 HTML/CSS 排版上快 **5.9×–8.5×**，原始位图渲染快 **2.2×–5.6×**，端到端 PNG 快 **6.0×–8.9×**；4 线程并发时 Rust 释放 GIL 可达 **2,077 RAW / 828 PNG img/s**，而 Cairo/Pango 受限于内部 FreeType 全局锁无法多核扩展。
+- **对比 `skia-python`（直接 2D Canvas）**：Skia 跳过 HTML/CSS 解析与排版，因此在单线程原始位图绘制上比 `takumi-py` 快 **1.5×–4.5×**（`0.53–0.93 ms`）；而在端到端 PNG 与多线程并发下，`takumi-py` 依靠快速 PNG 编码（代价是照片类贴图体积略大，`image_grid` 为 69 KB 对比 49–50 KB）与释放 GIL 领先。
 
-```bash
-uv add takumi-py
+完整测试方法与本地复现步骤见 [benchmarks/](benchmarks/README.md)。
+
+## 快速开始
+
+需要 Python 3.11+，使用 **uv** 或 **pip** 安装；需要本地 TeX 公式排版时加上 `[math]`：
+
+```sh
+uv add takumi-py          # 或：python -m pip install takumi-py
+uv add "takumi-py[math]"  # 可选：本地 TeX 公式排版
 ```
 
-也可以用 pip 安装到现有的 Python 环境：
-
-```bash
-python -m pip install takumi-py
-```
-
-这些命令安装最新的已发布版本。使用当前源码，请按[开发](#开发)一节操作。
-
-安装兼容的 wheel 不需要 Rust。源码构建需要 Rust 1.91 或更高版本及原生构建工具链，
-平台兼容性见[支持矩阵](https://balconyjh.github.io/takumi-py/zh/dev/reference/support/)，
-源码构建步骤见[安装指南](https://balconyjh.github.io/takumi-py/zh/dev/getting-started/installation/)。
-
-## 快速上手
-
-将以下代码存为 `render.py`，用 `uv run python render.py` 运行；也可以在已安装本包的环境中
-运行 `python render.py`：
+几行代码即可将 HTML + CSS 渲染为 PNG：
 
 ```python
 from pathlib import Path
-
 from takumi_py import Renderer
 
-png = Renderer().render_html(
-    '<main class="card">Hello from Python</main>',
-    stylesheets=[
-        """
-        .card {
-          width: 1200px;
-          height: 630px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          color: white;
-          background: #111827;
-          font-size: 72px;
-        }
-        """
-    ],
-    width=1200,
-    height=630,
+html = "<main><span>TAKUMI</span><h1>Hello, world</h1></main>"
+css = """
+main { display:flex; flex-direction:column; justify-content:center; gap:12px;
+       width:100%; height:100%; padding:0 64px; background:#111827; color:#f8fafc }
+span { color:#fb7185; font-size:20px; font-weight:700; letter-spacing:2px }
+h1   { margin:0; font-size:72px; line-height:1 }
+"""
+Path("card.png").write_bytes(
+    Renderer().render_html(html, stylesheets=[css], width=1200, height=400)
 )
-
-Path("out.png").write_bytes(png)
 ```
 
-示例会将一张 1200 × 630 的 PNG 写入 `out.png`。
+批量生成时复用同一个 `Renderer` 可保留字体与解码资源缓存。
 
-- 文档级 CSS 通过 `stylesheets` 传入。支持内联 `style` 属性，HTML 中的 `<style>` 元素会被
-  忽略。
-- 内置的 Geist 回退字体覆盖拉丁文字。中文、日文、韩文、emoji 和其他文字需要注册合适的
-  字体。
-- 渲染器从不通过网络抓取资源。请通过 `images` 提供图片字节，并在渲染器上注册字体。
+## 特性与平台支持
 
-资源配置见[字体与图片](https://balconyjh.github.io/takumi-py/zh/dev/guides/resources/)。
-[`examples/`](https://github.com/BalconyJH/takumi-py/tree/main/examples) 提供节点、HTML、模板、
-资源、测量和动画的可运行脚本。
+- **多种输入方式**：支持 [HTML + CSS](examples/render_html.py)、[Jinja 模板](examples/render_template.py) 与 [Python 节点树](examples/render_node.py)，并支持[一次编译、多次输出](examples/render_static.py)，可提前检查所需资源、测量布局并将同一张位图编码为多种格式。
+- **丰富的输出格式**：静态图片（`PNG`、`JPEG`、`WebP`、`ICO`、原始 `RGBA`）、[布局树与矢量 `SVG`](examples/render_options_measure.py)，以及[动画](examples/render_animation.py)（`WebP`、`APNG`、`GIF`）。
+- **主题与公式**：通过 `color_scheme="dark"` 匹配深色模式 CSS、`grapheme_images` 传入自定义表情字形、`Renderer.cache_stats()` 查看缓存命中，以及基于独立工作进程内置 MathJax 的[本地 TeX 公式排版](examples/render_math.py)。
+- **显式、无副作用的运行时**：内置拉丁 Geist 字体（**渲染中文请先[注册中文字体](examples/render_resources.py)**）；不会发起网络请求、执行网页 JavaScript 或扫描系统字体。
 
-## 文档
+| 平台 | 预构建 `cp311-abi3` Wheel | Python |
+| --- | --- | --- |
+| Linux | `manylinux2014` 与 `musllinux_1_2`（`x86_64`、`aarch64`） | 3.11–3.15 |
+| macOS | `arm64`、`x86_64` | 3.11–3.15 |
+| Windows | `x64`、`arm64` | 3.11–3.15 |
 
-以下链接指向从 `main` 构建的 `dev` 文档，另有
-[英文版](https://balconyjh.github.io/takumi-py/dev/)。其中可能包含尚未发布到 PyPI 的变更。
-使用已发布的包时，请在[文档站点](https://balconyjh.github.io/takumi-py/)选择对应版本。
+完整平台与格式限制见[支持矩阵](https://balconyjh.github.io/takumi-py/zh/latest/reference/support/)。
 
-| 任务 | 文档 |
-| --- | --- |
-| 渲染第一张图片 | [快速上手](https://balconyjh.github.io/takumi-py/zh/dev/getting-started/quickstart/) |
-| 选择输入和输出 | [渲染模型](https://balconyjh.github.io/takumi-py/zh/dev/guides/rendering/)、[HTML 与 CSS](https://balconyjh.github.io/takumi-py/zh/dev/guides/html/)、[输出格式](https://balconyjh.github.io/takumi-py/zh/dev/guides/output/) |
-| 渲染动态内容 | [Jinja 模板](https://balconyjh.github.io/takumi-py/zh/dev/guides/templates/)、[动画](https://balconyjh.github.io/takumi-py/zh/dev/guides/animation/) |
-| 查询签名和行为 | [API 参考](https://balconyjh.github.io/takumi-py/zh/dev/reference/)、[异常](https://balconyjh.github.io/takumi-py/zh/dev/reference/exceptions/) |
-| 确认兼容性与 API 策略 | [支持矩阵](https://balconyjh.github.io/takumi-py/zh/dev/reference/support/) |
+## 从源码构建
 
-文档源文件位于 [`docs/`](https://github.com/BalconyJH/takumi-py/tree/main/docs)。英文为权威
-来源，中文逐页同步，代码示例保持一致。
+需要 **uv**、**Make** 以及 [rust-toolchain.toml](rust-toolchain.toml) 指定的 Rust 工具链。
 
-## 升级到 0.4.0
-
-- 需要 Python 3.11+，移除 Python 3.10 支持。
-- 将自 0.2.0 起弃用的资源 API 替换为单次渲染的 `images` 和
-  `register_font` / `register_fonts`。
-- 从 Takumi 2.5 升级到 2.17 时，检查字体子集、抖动、动画帧率限制和渲染结果变化。
-
-请按 [Takumi v2 迁移指南](https://balconyjh.github.io/takumi-py/zh/dev/migration/takumi-v2/)
-和 [Takumi 2.17 迁移指南](https://balconyjh.github.io/takumi-py/zh/dev/migration/takumi-2.17/)
-完成升级，并阅读[变更日志](https://github.com/BalconyJH/takumi-py/blob/main/CHANGELOG.md)。
-
-## 开发
-
-安装 `uv` 和 Rust，然后连同 Takumi 子模块一起克隆仓库：
-
-```bash
-git clone --recurse-submodules https://github.com/BalconyJH/takumi-py.git
-cd takumi-py
-make sync
+```sh
+git submodule update --init --recursive
+uv sync --locked --all-groups --all-extras
 make check
 make docs-build
 ```
 
-`make check` 会运行代码规范检查、类型检查、Python 测试和 Rust 检查，并为运行时检查重新
-构建原生扩展。使用 `make docs-serve` 或 `make docs-serve-zh` 可在本地预览文档。
-[开发指南](https://balconyjh.github.io/takumi-py/zh/dev/maintainers/development/)介绍检查和
-Takumi 升级，[发布指南](https://balconyjh.github.io/takumi-py/zh/dev/maintainers/releasing/)
-介绍自动化发布流水线。
+[开发指南](docs/zh/maintainers/development.md) · [发布指南](docs/zh/maintainers/releasing.md) · [API 参考](docs/zh/reference/api/renderer.md)
+
+## 致谢
+
+- [Takumi](https://github.com/kane50613/takumi) 提供了底层的 Rust 布局与渲染引擎。
+- [PyO3](https://github.com/PyO3/pyo3) 与 [maturin](https://github.com/PyO3/maturin) 支持了 Python 扩展绑定与 `abi3` wheel 构建。
+- [MathJax](https://github.com/mathjax/MathJax) 与 [MiniRacer](https://github.com/bpcreech/PyMiniRacer) 为可选的 `math` 扩展提供了本地 TeX 到 SVG 排版能力。
+- [Geist](https://vercel.com/font) 作为内置默认拉丁无衬线字体随包提供。
 
 ## 许可证
 
-`takumi-py` 以 GPL-3.0-or-later 授权，见
-[LICENSE](https://github.com/BalconyJH/takumi-py/blob/main/LICENSE)。
-
-本仓库以 git 子模块的形式包含 `takumi`。`takumi` 单独以 `MIT OR Apache-2.0` 授权，见
-[THIRD_PARTY_NOTICES.md](https://github.com/BalconyJH/takumi-py/blob/main/THIRD_PARTY_NOTICES.md)。
+项目采用 [GPL-3.0-or-later](LICENSE) 开源。Rust 渲染器、内置字体和公式资源的许可信息见[第三方声明](THIRD_PARTY_NOTICES.md)。

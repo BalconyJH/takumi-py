@@ -16,7 +16,7 @@
 
 === "源码检出"
 
-    源码构建需要 Rust 1.91 或更高版本、Python 3.11+ 和 `uv`。Takumi 是 Git 子模块，
+    源码构建需要 Rust 1.95 或更高版本、Python 3.11+ 和 `uv`。Takumi 是 Git 子模块，
     因此请递归克隆：
 
     ```bash

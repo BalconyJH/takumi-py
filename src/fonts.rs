@@ -1,14 +1,18 @@
 //! Font registration: `FontResource` values read from Python and registered with Takumi,
 //! recorded in the renderer's font cache.
 
+mod cache;
+
 use std::sync::Arc;
+
+pub(crate) use cache::FontCache;
 
 use pyo3::{Bound, PyAny, PyResult, exceptions::PyValueError, prelude::*, types::PyBytes};
 use takumi::prelude::{
   FontOverride, FontResource, FontStyle, Fonts, FromCssStr, GenericFamily, UnicodeRange,
   UnicodeRangeSet,
 };
-use takumi_bindings_common::{default_fonts, font_cache::FontCache, input::register_resource};
+use takumi_bindings_common::{default_fonts, input::load_resource};
 use takumi_core::resources::font::RegisteredFamily;
 
 use crate::{
@@ -95,11 +99,11 @@ impl FontInput {
       resource = resource.generic_family(parse_generic_family(&generic_family)?);
     }
 
-    let (registered, bytes) = register_resource(fonts, resource).map_err(font_error)?;
-    cache
-      .admit(fonts, key, &registered, bytes, pinned)
-      .map_err(font_error)?;
-    Ok(family_names(registered))
+    let registered = load_resource(fonts, resource).map_err(font_error)?;
+    // Cached fonts are visible to every render, just like explicit registrations.
+    fonts.add(&registered.font);
+    cache.admit(fonts, key, &registered, pinned);
+    Ok(family_names(registered.families))
   }
 }
 

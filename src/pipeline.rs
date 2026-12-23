@@ -2,21 +2,24 @@
 //! GIL: it decodes the call's images, takes the font store, and hands Takumi one set of
 //! options built the same way for raster, measurement, SVG, and animation output.
 
-use std::sync::{Arc, Mutex, RwLock, RwLockReadGuard};
+use std::sync::{Arc, Mutex, RwLock};
 
 use takumi::{
-  measure,
-  prelude::{Fonts, MeasuredNode, Node, RenderOptions, SequentialScene, StyleSheet, SvgOptions},
+  measure, needs,
+  prelude::{
+    Bitmap, Fonts, MeasuredNode, Node, RenderNeeds, RenderOptions, SequentialScene, StyleSheet,
+    SvgOptions,
+  },
   render, render_svg, write_animation,
 };
-use takumi_bindings_common::font_cache::FontCache;
-use takumi_core::resources::image::ResourceCache;
+use takumi_core::Cache;
 
 use pyo3::PyResult;
 
 use crate::{
   encode::{AnimationEncoder, ImageEncoding, animation_error},
   errors::RenderError,
+  fonts::FontCache,
   images::{self, ImageInput, ImageMap},
   settings::RenderSettings,
 };
@@ -27,35 +30,44 @@ pub(crate) struct Resources {
   pub(crate) fonts: Arc<RwLock<Fonts>>,
   /// What each registration added, and the budget that releases unpinned fonts.
   pub(crate) font_cache: Arc<Mutex<FontCache>>,
-  pub(crate) resource_cache: ResourceCache,
+  pub(crate) resource_cache: Cache,
 }
 
 impl Resources {
   pub(crate) fn render(
     &self,
     node: Node,
-    stylesheet: StyleSheet,
-    mut settings: RenderSettings,
+    stylesheet: Arc<StyleSheet>,
+    settings: RenderSettings,
     encoding: ImageEncoding,
   ) -> PyResult<Vec<u8>> {
+    encoding.encode(self.rasterize(node, stylesheet, settings)?)
+  }
+
+  /// The stable Takumi entry point returns a bitmap independently of encoding.
+  pub(crate) fn rasterize(
+    &self,
+    node: Node,
+    stylesheet: Arc<StyleSheet>,
+    mut settings: RenderSettings,
+  ) -> PyResult<Bitmap> {
     let images = self.decode_images(std::mem::take(&mut settings.images))?;
     let fonts = self.fonts(&settings)?;
     let options = self.raster_options(
       &fonts,
       images,
       node,
-      Arc::new(stylesheet),
+      stylesheet,
       &settings,
       settings.time_ms,
     );
-    let image = render(options).map_err(render_error)?;
-    encoding.encode(image)
+    render(options).map_err(render_error)
   }
 
   pub(crate) fn measure(
     &self,
     node: Node,
-    stylesheet: StyleSheet,
+    stylesheet: Arc<StyleSheet>,
     mut settings: RenderSettings,
   ) -> PyResult<MeasuredNode> {
     let images = self.decode_images(std::mem::take(&mut settings.images))?;
@@ -64,17 +76,35 @@ impl Resources {
       &fonts,
       images,
       node,
-      Arc::new(stylesheet),
+      stylesheet,
       &settings,
       settings.time_ms,
     );
     measure(options).map_err(render_error)
   }
 
+  pub(crate) fn needs(
+    &self,
+    node: Node,
+    stylesheet: Arc<StyleSheet>,
+    mut settings: RenderSettings,
+  ) -> PyResult<RenderNeeds> {
+    let images = self.decode_images(std::mem::take(&mut settings.images))?;
+    let fonts = self.fonts(&settings)?;
+    Ok(needs(self.raster_options(
+      &fonts,
+      images,
+      node,
+      stylesheet,
+      &settings,
+      settings.time_ms,
+    )))
+  }
+
   pub(crate) fn render_svg(
     &self,
     node: Node,
-    stylesheet: StyleSheet,
+    stylesheet: Arc<StyleSheet>,
     mut settings: RenderSettings,
   ) -> PyResult<String> {
     let images = self.decode_images(std::mem::take(&mut settings.images))?;
@@ -82,8 +112,10 @@ impl Resources {
     render_svg(
       SvgOptions::builder()
         .viewport(settings.svg_viewport())
+        .cache(self.resource_cache.clone())
         .images(images)
-        .stylesheet(Arc::new(stylesheet))
+        .grapheme_images(settings.grapheme_images.clone())
+        .stylesheet(stylesheet)
         .time_ms(settings.time_ms)
         .node(node)
         .fonts(&fonts)
@@ -98,7 +130,7 @@ impl Resources {
   pub(crate) fn render_sequence_at_time(
     &self,
     scenes: Vec<(Node, u32)>,
-    stylesheet: StyleSheet,
+    stylesheet: Arc<StyleSheet>,
     mut settings: RenderSettings,
     time_ms: u64,
     encoding: ImageEncoding,
@@ -117,14 +149,13 @@ impl Resources {
   pub(crate) fn render_animation(
     &self,
     scenes: Vec<(Node, u32)>,
-    stylesheet: StyleSheet,
+    stylesheet: Arc<StyleSheet>,
     mut settings: RenderSettings,
     fps: u32,
     encoder: AnimationEncoder,
   ) -> PyResult<Vec<u8>> {
     let images = self.decode_images(std::mem::take(&mut settings.images))?;
     let fonts = self.fonts(&settings)?;
-    let stylesheet = Arc::new(stylesheet);
     let scenes: Vec<SequentialScene<'_>> = scenes
       .into_iter()
       .map(|(node, duration_ms)| {
@@ -147,12 +178,12 @@ impl Resources {
     Ok(buffer)
   }
 
-  fn decode_images(&self, inputs: Vec<ImageInput>) -> PyResult<ImageMap> {
+  fn decode_images(&self, inputs: Arc<[ImageInput]>) -> PyResult<ImageMap> {
     images::decode_all(&self.resource_cache, inputs)
   }
 
   /// The fonts for a render, after marking the families it names used.
-  fn fonts(&self, settings: &RenderSettings) -> PyResult<RwLockReadGuard<'_, Fonts>> {
+  fn fonts(&self, settings: &RenderSettings) -> PyResult<Fonts> {
     self
       .font_cache
       .lock()
@@ -161,6 +192,13 @@ impl Resources {
     self
       .fonts
       .read()
+      .map(|fonts| {
+        if settings.failed_font_files.is_empty() {
+          fonts.clone()
+        } else {
+          fonts.with_failed_font_files(&settings.failed_font_files)
+        }
+      })
       .map_err(|error| RenderError::new_err(format!("renderer font lock poisoned: {error}")))
   }
 
@@ -177,7 +215,8 @@ impl Resources {
       .viewport(settings.viewport())
       .draw_debug_border(settings.draw_debug_border)
       .images(images)
-      .resource_cache(self.resource_cache.clone())
+      .grapheme_images(settings.grapheme_images.clone())
+      .cache(self.resource_cache.clone())
       .stylesheet(stylesheet)
       .time_ms(time_ms)
       .dithering(settings.dithering.into())
