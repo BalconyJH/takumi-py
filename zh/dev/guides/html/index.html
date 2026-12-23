@@ -1,4 +1,6 @@
 
+
+
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
@@ -16,7 +18,8 @@
       
       
       
-        <link rel="prev" href="../rendering/">
+      
+        <link rel="prev" href="../math/">
       
       
         <link rel="next" href="../output/">
@@ -30,7 +33,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="zensical-0.0.72">
+      <meta name="generator" content="zensical-0.1.3">
     
     
       
@@ -41,12 +44,13 @@
       
         
       
-      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.4ab2de0c.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.e2cf241e.min.css">
       
         
           
         
         <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
       
       
 
@@ -110,7 +114,7 @@
     </a>
 
             </div>
-            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../.."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../..",location),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
           </aside>
         
       </div>
@@ -321,6 +325,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -381,6 +389,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -677,6 +689,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -750,6 +766,60 @@
     
   
   渲染模型
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../documents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  文档与可复用输出
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../math/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  数学公式渲染
 
     
   </span>
@@ -1378,6 +1448,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1399,7 +1473,7 @@
               
   
   
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-route" viewBox="0 0 24 24"><path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15"/><circle cx="18" cy="19" r="3"/><circle cx="6" cy="5" r="3"/></svg>
   
   <span class="md-ellipsis">
     
@@ -1475,6 +1549,60 @@
     
   
   Takumi 2.17
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration/takumi-2.20/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Takumi 2.20
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration/static-rendering/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  静态渲染
 
     
   </span>
@@ -1824,6 +1952,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1899,11 +2031,16 @@
 <code>&lt;head&gt;</code> 和 <code>&lt;body&gt;</code>。其他源码按片段解析。包含多个顶层元素的片段会被包进一个填满
 视口的容器。</p>
 <p>解析器把 <code>style</code>、<code>class</code>、<code>id</code>、<code>dir</code>、<code>lang</code> 和 Tailwind 属性映射到节点树上。
-<code>&lt;style&gt;</code> 元素以及其他不参与渲染的元素会被丢弃；没有 <code>src</code> 的 <code>&lt;img&gt;</code> 会渲染为一个
-空盒子，尺寸由其 <code>width</code> 和 <code>height</code> 决定。</p>
+<code>&lt;style&gt;</code> 元素会从节点树中移除，其中的 CSS 按文档顺序单独返回。其他不参与渲染的元素
+会被丢弃；没有 <code>src</code> 的 <code>&lt;img&gt;</code> 会渲染为一个空盒子，尺寸由其 <code>width</code> 和 <code>height</code>
+决定。</p>
 <h2 id="stylesheets">样式表<a class="headerlink" href="#stylesheets" title="Permanent link">&para;</a></h2>
-<p>内联 <code>style</code> 属性属于 HTML 的一部分。文档级 CSS 始终通过 <code>stylesheets=[...]</code> 显式
-传入，标记中的 <code>&lt;style&gt;</code> 元素会被忽略。</p>
+<p>内联 <code>style</code> 属性属于 HTML 的一部分。符合条件的 <code>&lt;style&gt;</code> 元素中的 CSS 会被提取并
+自动应用。<code>stylesheets=[...]</code> 参数仍用于应用提供的作者 CSS；它在文档内嵌样式之前应用，
+因此同等优先级的 HTML 规则会在级联中处于更后的位置。</p>
+<p>缺少 <code>type</code>、<code>type</code> 为空或大小写不敏感的 <code>text/css</code> 时，<code>&lt;style&gt;</code> 代码块会参与解析。
+非空 <code>media</code> 会被包成外层 <code>@media</code> 规则。不支持 <code>&lt;link&gt;</code> 元素、脚本、外部样式表和
+<code>&lt;base&gt;</code> URL 解析；URL 字符串保持原始写法。</p>
 <p>HTML 入口和节点入口编译 <code>stylesheets</code> 的方式不同：</p>
 <table>
 <thead>
@@ -1979,14 +2116,15 @@
 </tr>
 </tbody>
 </table>
-<p>嵌套深度超过 <code>max_depth</code> 时抛出 <code>HtmlParseError</code>。</p>
+<p>因此 HTML 的有效嵌套上限始终不高于 512。传入大于 512 的 <code>max_depth</code> 会在开始解析前
+抛出 <code>ValueError</code>；HTML 嵌套深度超过有效上限时抛出 <code>HtmlParseError</code>。</p>
 <h2 id="parse-once-render-many">一次解析，多次渲染<a class="headerlink" href="#parse-once-render-many" title="Permanent link">&para;</a></h2>
 <p><code>parse_html</code> 无需渲染器即可解析，并返回 <code>ParsedHtml</code> 组合；<code>Renderer.compile_html</code>
 返回等价的 <code>CompiledHtml</code>。按照 <a href="../rendering/#compile-and-reuse">编译与复用</a> 的说明，
 把组合中的节点和样式表传给已编译 API：</p>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">takumi_py</span><span class="w"> </span><span class="kn">import</span> <span class="n">Renderer</span><span class="p">,</span> <span class="n">parse_html</span>
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">parsed</span> <span class="o">=</span> <span class="n">parse_html</span><span class="p">(</span><span class="s2">"&lt;article&gt;Hello&lt;/article&gt;"</span><span class="p">)</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a><span class="n">parsed</span> <span class="o">=</span> <span class="n">parse_html</span><span class="p">(</span><span class="s2">"&lt;style&gt;article { color: red; }&lt;/style&gt;&lt;article&gt;Hello&lt;/article&gt;"</span><span class="p">)</span>
 </span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a><span class="n">png</span> <span class="o">=</span> <span class="n">Renderer</span><span class="p">()</span><span class="o">.</span><span class="n">render_compiled</span><span class="p">(</span>
 </span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    <span class="n">parsed</span><span class="o">.</span><span class="n">node</span><span class="p">,</span>
 </span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    <span class="n">stylesheets</span><span class="o">=</span><span class="n">parsed</span><span class="o">.</span><span class="n">stylesheets</span><span class="p">,</span>
@@ -1994,21 +2132,54 @@
 </span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>    <span class="n">height</span><span class="o">=</span><span class="mi">160</span><span class="p">,</span>
 </span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a><span class="p">)</span>
 </span></code></pre></div>
-<p>解析器不会提取 <code>&lt;style&gt;</code> 元素，因此当前 API 中的 <code>ParsedHtml.stylesheets</code> 与
-<code>CompiledHtml.stylesheets</code> 都为空。请单独编译文档级 CSS，再把它追加到已编译样式表中。</p>
+<p><code>ParsedHtml.stylesheets</code> 与 <code>CompiledHtml.stylesheets</code> 按文档顺序包含提取出的 CSS。
+把它们与显式作者 CSS 组合时，先传显式样式表，再传提取出的样式表。</p>
 <h2 id="discover-external-resources">发现外部资源<a class="headerlink" href="#discover-external-resources" title="Permanent link">&para;</a></h2>
-<p>渲染器从不抓取任何内容。<code>CompiledNode.resource_urls()</code> 列出图片节点和样式中的
-HTTP(S) 图片引用，应用可以先行抓取它们：</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">takumi_py</span><span class="w"> </span><span class="kn">import</span> <span class="n">Renderer</span>
+<p>渲染器从不抓取任何内容。<code>CompiledNode.resource_urls()</code> 列出图片节点中的图片来源标识，
+<code>CompiledStyleSheet.resource_urls()</code> 列出 CSS 中的标识，
+<code>CompiledDocument.resource_urls()</code> 返回二者去重后的并集。资源发现不限于 HTTP(S)：
+找到的每个标识都会包含在内，包括 <code>memory://</code> 这样的自定义协议：</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">takumi_py</span><span class="w"> </span><span class="kn">import</span> <span class="n">Document</span><span class="p">,</span> <span class="n">compile_document</span>
 </span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">compiled</span> <span class="o">=</span> <span class="n">Renderer</span><span class="p">()</span><span class="o">.</span><span class="n">compile_node</span><span class="p">(</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="p">{</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"image"</span><span class="p">,</span> <span class="s2">"src"</span><span class="p">:</span> <span class="s2">"https://example.com/logo.png"</span><span class="p">}</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="n">compiled</span> <span class="o">=</span> <span class="n">compile_document</span><span class="p">(</span>
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>    <span class="n">Document</span><span class="o">.</span><span class="n">from_node</span><span class="p">({</span><span class="s2">"type"</span><span class="p">:</span> <span class="s2">"image"</span><span class="p">,</span> <span class="s2">"src"</span><span class="p">:</span> <span class="s2">"https://example.com/logo.png"</span><span class="p">})</span>
 </span><span id="__span-4-5"><a id="__codelineno-4-5" name="__codelineno-4-5" href="#__codelineno-4-5"></a><span class="p">)</span>
 </span><span id="__span-4-6"><a id="__codelineno-4-6" name="__codelineno-4-6" href="#__codelineno-4-6"></a>
 </span><span id="__span-4-7"><a id="__codelineno-4-7" name="__codelineno-4-7" href="#__codelineno-4-7"></a><span class="nb">print</span><span class="p">(</span><span class="n">compiled</span><span class="o">.</span><span class="n">resource_urls</span><span class="p">())</span>
+</span><span id="__span-4-8"><a id="__codelineno-4-8" name="__codelineno-4-8" href="#__codelineno-4-8"></a><span class="nb">print</span><span class="p">(</span><span class="n">compiled</span><span class="o">.</span><span class="n">missing_resources</span><span class="p">())</span>
 </span></code></pre></div>
-<p>它不会报告调用方已经提供的来源，例如 <code>memory://</code> 资源或字节缓冲区。请按
-<a href="../resources/#images">字体与图片</a> 的说明，把抓取到的字节作为 <code>ImageResource</code> 传回。</p>
+<p><code>missing_resources()</code> 会排除文档已经提供的引用，以及自包含的 data URL 或内联 SVG。
+由原始字节支持的图片来源没有可供发现的字符串标识；带标识的来源会保留其协议。请按
+<a href="../resources/#discover-image-references">字体与图片</a> 的说明，把应用读取到的字节作为
+<code>ImageResource</code> 传回。应把结果视为保守的图片引用诊断，而不是完整的级联后资源闭包。</p>
+<p>如果需要知道样式化文档实际会访问的资源，应优先使用
+<code>Renderer.needs(document, *, layout=None, scale=1.0)</code>。它会计算 CSS 匹配、自定义
+属性、媒体查询、隐藏节点、生成内容和 <code>@font-face</code> 文件。为栅格输出查询时，请传入
+栅格操作的缩放值，使分辨率查询和视口取整一致；测量和 SVG 使用缩放 1：</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">takumi_py</span><span class="w"> </span><span class="kn">import</span> <span class="n">Document</span><span class="p">,</span> <span class="n">LayoutOptions</span><span class="p">,</span> <span class="n">Renderer</span><span class="p">,</span> <span class="n">compile_document</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a><span class="n">compiled</span> <span class="o">=</span> <span class="n">compile_document</span><span class="p">(</span>
+</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a>    <span class="n">Document</span><span class="o">.</span><span class="n">from_html</span><span class="p">(</span>
+</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="w">        </span><span class="sd">"""</span>
+</span><span id="__span-5-6"><a id="__codelineno-5-6" name="__codelineno-5-6" href="#__codelineno-5-6"></a><span class="sd">        &lt;style&gt;</span>
+</span><span id="__span-5-7"><a id="__codelineno-5-7" name="__codelineno-5-7" href="#__codelineno-5-7"></a><span class="sd">          @font-face { font-family: Article; src: url(article.woff2); }</span>
+</span><span id="__span-5-8"><a id="__codelineno-5-8" name="__codelineno-5-8" href="#__codelineno-5-8"></a><span class="sd">          .card { font-family: Article; background: url(card.png); }</span>
+</span><span id="__span-5-9"><a id="__codelineno-5-9" name="__codelineno-5-9" href="#__codelineno-5-9"></a><span class="sd">        &lt;/style&gt;</span>
+</span><span id="__span-5-10"><a id="__codelineno-5-10" name="__codelineno-5-10" href="#__codelineno-5-10"></a><span class="sd">        &lt;div class="card"&gt;Hello&lt;/div&gt;</span>
+</span><span id="__span-5-11"><a id="__codelineno-5-11" name="__codelineno-5-11" href="#__codelineno-5-11"></a><span class="sd">        """</span>
+</span><span id="__span-5-12"><a id="__codelineno-5-12" name="__codelineno-5-12" href="#__codelineno-5-12"></a>    <span class="p">)</span>
+</span><span id="__span-5-13"><a id="__codelineno-5-13" name="__codelineno-5-13" href="#__codelineno-5-13"></a><span class="p">)</span>
+</span><span id="__span-5-14"><a id="__codelineno-5-14" name="__codelineno-5-14" href="#__codelineno-5-14"></a><span class="n">needs</span> <span class="o">=</span> <span class="n">Renderer</span><span class="p">()</span><span class="o">.</span><span class="n">needs</span><span class="p">(</span>
+</span><span id="__span-5-15"><a id="__codelineno-5-15" name="__codelineno-5-15" href="#__codelineno-5-15"></a>    <span class="n">compiled</span><span class="p">,</span>
+</span><span id="__span-5-16"><a id="__codelineno-5-16" name="__codelineno-5-16" href="#__codelineno-5-16"></a>    <span class="n">layout</span><span class="o">=</span><span class="n">LayoutOptions</span><span class="p">(</span><span class="n">width</span><span class="o">=</span><span class="mi">1200</span><span class="p">,</span> <span class="n">height</span><span class="o">=</span><span class="mi">630</span><span class="p">),</span>
+</span><span id="__span-5-17"><a id="__codelineno-5-17" name="__codelineno-5-17" href="#__codelineno-5-17"></a>    <span class="n">scale</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span>
+</span><span id="__span-5-18"><a id="__codelineno-5-18" name="__codelineno-5-18" href="#__codelineno-5-18"></a><span class="p">)</span>
+</span><span id="__span-5-19"><a id="__codelineno-5-19" name="__codelineno-5-19" href="#__codelineno-5-19"></a><span class="nb">print</span><span class="p">(</span><span class="n">needs</span><span class="o">.</span><span class="n">images</span><span class="p">)</span>
+</span><span id="__span-5-20"><a id="__codelineno-5-20" name="__codelineno-5-20" href="#__codelineno-5-20"></a><span class="nb">print</span><span class="p">(</span><span class="n">needs</span><span class="o">.</span><span class="n">font_files</span><span class="p">)</span>
+</span></code></pre></div>
+<p>渲染器仍不执行任何 I/O。请用 <code>load_font_file()</code> 加载报告的字体文件，通过
+<code>LayoutOptions.failed_font_files</code> 标记下载失败，并在任一状态变化后再次查询
+<code>needs()</code>。见<a href="../../migration/takumi-2.20/#resource-discovery">升级到 Takumi 2.20</a>。</p>
 <p>可运行示例见
 <a href="https://github.com/BalconyJH/takumi-py/blob/main/examples/render_html.py"><code>examples/render_html.py</code></a>。</p>
 
@@ -2050,7 +2221,7 @@ HTTP(S) 图片引用，应用可以先行抓取它们：</p>
       <nav class="md-footer__inner md-grid" aria-label="页脚" >
         
           
-          <a href="../rendering/" class="md-footer__link md-footer__link--prev" aria-label="上一页: 渲染模型">
+          <a href="../math/" class="md-footer__link md-footer__link--prev" aria-label="上一页: 数学公式渲染">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7M19 12H5"/></svg>
@@ -2060,7 +2231,7 @@ HTTP(S) 图片引用，应用可以先行抓取它们：</p>
                 上一页
               </span>
               <div class="md-ellipsis">
-                渲染模型
+                数学公式渲染
               </div>
             </div>
           </a>
@@ -2121,11 +2292,12 @@ HTTP(S) 图片引用，应用可以先行抓取它们：</p>
       
         
         
-      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.action.view","content.code.annotate","content.code.copy","content.code.select","content.tabs.link","content.tooltips","navigation.footer","navigation.indexes","navigation.instant","navigation.instant.progress","navigation.path","navigation.sections","navigation.tabs","navigation.tabs.sticky","navigation.top","navigation.tracking","search.highlight","search.share","search.suggest","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.c47bb847.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","clipboard.error":"Could not copy to clipboard","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":{"alias":true,"default":"latest","provider":"mike"}}</script>
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.action.view","content.code.annotate","content.code.copy","content.code.select","content.tabs.link","content.tooltips","navigation.footer","navigation.indexes","navigation.instant","navigation.instant.progress","navigation.path","navigation.sections","navigation.tabs","navigation.tabs.sticky","navigation.top","navigation.tracking","search.highlight","search.share","search.suggest","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"已复制","clipboard.copy":"复制","clipboard.error":"Could not copy to clipboard","search.result.more.one":"在该页上还有 1 个符合条件的结果","search.result.more.other":"在该页上还有 # 个符合条件的结果","search.result.none":"没有找到符合条件的结果","search.result.one":"找到 1 个符合条件的结果","search.result.other":"# 个符合条件的结果","search.result.placeholder":"键入以开始搜索","search.result.term.missing":"缺少","select.version":"选择当前版本"},"version":{"alias":true,"default":"latest","provider":"mike"}}</script>
     
     
   
-      <script src="../../assets/javascripts/bundle.10ee5ab6.min.js"></script>
+      <script src="../../assets/javascripts/bundle.9e76c64c.min.js"></script>
+      
       
     
   <script>
