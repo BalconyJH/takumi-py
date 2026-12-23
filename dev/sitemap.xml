@@ -19,7 +19,13 @@
         <loc>https://balconyjh.github.io/takumi-py/dev/guides/animation/</loc>
       </url>
       <url>
+        <loc>https://balconyjh.github.io/takumi-py/dev/guides/documents/</loc>
+      </url>
+      <url>
         <loc>https://balconyjh.github.io/takumi-py/dev/guides/html/</loc>
+      </url>
+      <url>
+        <loc>https://balconyjh.github.io/takumi-py/dev/guides/math/</loc>
       </url>
       <url>
         <loc>https://balconyjh.github.io/takumi-py/dev/guides/output/</loc>
@@ -49,7 +55,13 @@
         <loc>https://balconyjh.github.io/takumi-py/dev/migration/</loc>
       </url>
       <url>
+        <loc>https://balconyjh.github.io/takumi-py/dev/migration/static-rendering/</loc>
+      </url>
+      <url>
         <loc>https://balconyjh.github.io/takumi-py/dev/migration/takumi-2.17/</loc>
+      </url>
+      <url>
+        <loc>https://balconyjh.github.io/takumi-py/dev/migration/takumi-2.20/</loc>
       </url>
       <url>
         <loc>https://balconyjh.github.io/takumi-py/dev/migration/takumi-v2/</loc>

@@ -1,4 +1,6 @@
 
+
+
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
@@ -16,6 +18,7 @@
       
       
       
+      
         <link rel="prev" href="../documentation/">
       
       
@@ -28,7 +31,7 @@
       
       
       <link rel="icon" href="../../assets/images/favicon.png">
-      <meta name="generator" content="zensical-0.0.72">
+      <meta name="generator" content="zensical-0.1.3">
     
     
       
@@ -39,12 +42,13 @@
       
         
       
-      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.4ab2de0c.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/modern/main.e2cf241e.min.css">
       
         
           
         
         <link rel="stylesheet" href="../../assets/stylesheets/modern/palette.b60ce83d.min.css">
+      
       
       
 
@@ -111,7 +115,7 @@
     </a>
 
             </div>
-            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../.."),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
+            <script>var el=document.querySelector("[data-md-component=outdated]"),base=new URL("../..",location),outdated=__md_get("__outdated",sessionStorage,base);!0===outdated&&el&&(el.hidden=!1)</script>
           </aside>
         
       </div>
@@ -320,6 +324,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -380,6 +388,10 @@
       
         
           
+        
+      
+        
+      
         
       
         
@@ -676,6 +688,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -746,6 +762,60 @@
     
   
   Rendering model
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/documents/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Documents and reusable outputs
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/math/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Math rendering
 
     
   </span>
@@ -1261,6 +1331,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -1282,7 +1356,7 @@
               
   
   
-    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-route" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+    <svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" class="lucide lucide-route" viewBox="0 0 24 24"><path d="M9 5h8.5a1 1 0 0 1 0 7h-11a1 1 0 0 0 0 7H15"/><circle cx="18" cy="19" r="3"/><circle cx="6" cy="5" r="3"/></svg>
   
   <span class="md-ellipsis">
     
@@ -1358,6 +1432,60 @@
     
   
   Takumi 2.17
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration/takumi-2.20/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Takumi 2.20
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+                
+              
+                
+                  
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../migration/static-rendering/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+  Static rendering
 
     
   </span>
@@ -1965,26 +2093,37 @@ the same path as a final release, with three differences:</p>
 the prereleases' curated notes into <code>[Unreleased]</code> when the final notes should cover
 the whole cycle.</p>
 <h2 id="automatic-release-pipeline">Automatic release pipeline<a class="headerlink" href="#automatic-release-pipeline" title="Permanent link">&para;</a></h2>
-<pre class="mermaid"><code>flowchart TD
-    M["Version commit lands on main"] --&gt; C["Check · Build and test: tests + eight platform wheels + sdist + abi3"]
-    M --&gt; D["Check · Docs: strict build"]
-    M --&gt; K["Check · Lint: repository + Actions lint"]
-    C --&gt; T["Release · Tag: aggregate the same source SHA"]
-    D --&gt; T
-    K --&gt; T
-    T --&gt; V["Check version, locks, changelog, and main ancestry"]
-    V --&gt; G["Create annotated tag and dispatch Release · Publish"]
-    G --&gt; B["Re-check and build eight wheels and one sdist"]
-    B --&gt; A["Verify metadata, licenses, platforms, and isolated installs"]
-    A --&gt; P["Generate provenance and publish to PyPI"]
-    P --&gt; H["Verify PyPI filenames and SHA-256 digests"]
-    H --&gt; R["Publish or recover the GitHub Release"]
-    R --&gt; X["Prepare versioned docs from the release tag"]
-    X --&gt; Y["Deploy through a GitHub Pages artifact and OIDC"]</code></pre>
-<p>A release build produces eight <code>cp311-abi3</code> wheels, plus one sdist: Linux x86_64 and
-aarch64 for manylinux2014 and musllinux_1_2, macOS arm64 and x86_64, and Windows x64
-and arm64. Each wheel builds and runs its smoke test on a runner of its own platform;
-the musllinux wheels run theirs in an Alpine container. The verification layer:</p>
+<p>The general six-workflow topology, exact-SHA Check join, and independent preview branch
+are in <a href="../development/#ci-execution-order">CI execution order</a>. Once <code>Release · Tag</code>
+dispatches a matching tag, <code>publish.yml</code> runs this flat job chain:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>release-guard
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>  |
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>release-check
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>  +--&gt; wheels [8 x 2] -----+
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>  `--&gt; sdist --------------+--&gt; artifact-validation
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>                                    |
+</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>                                provenance
+</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>                                    |
+</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>                                pypi-publish
+</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>                                    |
+</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>                                verify-pypi
+</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>                                    |
+</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a>                                github-release
+</span><span id="__span-1-14"><a id="__codelineno-1-14" name="__codelineno-1-14" href="#__codelineno-1-14"></a>                                    |
+</span><span id="__span-1-15"><a id="__codelineno-1-15" name="__codelineno-1-15" href="#__codelineno-1-15"></a>                                docs-release
+</span><span id="__span-1-16"><a id="__codelineno-1-16" name="__codelineno-1-16" href="#__codelineno-1-16"></a>                                    |
+</span><span id="__span-1-17"><a id="__codelineno-1-17" name="__codelineno-1-17" href="#__codelineno-1-17"></a>                                pages-deploy
+</span></code></pre></div>
+<p>All 16 wheel cells build and test; only the eight <code>release</code> cells upload their wheels
+for publication. Together with one sdist, the published set remains eight
+<code>cp311-abi3</code> wheels plus one sdist: Linux x86_64 and aarch64 for manylinux2014 and
+musllinux_1_2, macOS arm64 and x86_64, and Windows x64 and arm64. <code>artifact-validation</code>
+waits for both build branches and verifies the complete nine-file set. Provenance covers
+those same files; PyPI, hash verification, and the GitHub Release also consume the
+validated distribution set. The docs and Pages jobs instead follow the published
+release as gates and read <code>gh-pages</code> state. The diagram shows only execution gates;
+direct edges added solely for a job to read <code>release-guard</code> outputs are not all shown.
+The verification layer:</p>
 <ol>
 <li>Checks the complete artifact set, package metadata, licenses, ABI and platform tags,
    and the bundled-font boundary.</li>
@@ -2025,7 +2164,7 @@ documentation change on <code>main</code> is online within minutes.</p>
   versions.</li>
 </ul>
 <p>To check release artifacts locally, run:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>make<span class="w"> </span>build-artifacts
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>make<span class="w"> </span>build-artifacts
 </span></code></pre></div>
 <p>The target builds the current platform's wheel and sdist, runs the Twine metadata check,
 and verifies the wheel and the sdist rebuild path in isolated environments.
@@ -2050,7 +2189,7 @@ and PyPI, and an administrator keeps them this way:</p>
 <li>Secret scanning with push protection, Dependabot alerts and security updates, and
   private vulnerability reporting, which <code>SECURITY.md</code> points reporters to, are on.</li>
 <li>Dependabot opens weekly grouped updates for GitHub Actions, uv, and Cargo that pass
-  the same gates, with separate pull requests for the exactly pinned ty and Zensical.</li>
+  the same gates, with separate pull requests for the exactly pinned Pyrefly and Zensical.</li>
 </ul>
 <h2 id="failure-recovery">Failure recovery<a class="headerlink" href="#failure-recovery" title="Permanent link">&para;</a></h2>
 <div class="tabbed-set tabbed-alternate" data-tabs="1:4"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio" /><input id="__tabbed_1_2" name="__tabbed_1" type="radio" /><input id="__tabbed_1_3" name="__tabbed_1" type="radio" /><input id="__tabbed_1_4" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="__tabbed_1_1">A gate failed before the tag was created</label><label for="__tabbed_1_2">The tag exists, but Publish did not succeed</label><label for="__tabbed_1_3">PyPI already accepted some or all files</label><label for="__tabbed_1_4">The GitHub Release or docs deployment failed</label></div>
@@ -2060,11 +2199,12 @@ and PyPI, and an administrator keeps them this way:</p>
 parent's version, automatic detection will not treat it as a version change again.
 Run <code>Release · Tag</code> by hand from the current <code>main</code>, passing the full
 40-character <code>source_sha</code> of the current commit. Recovery mode only accepts the
-current <code>main</code> and still requires all three exact-commit workflows to succeed.</p>
+current <code>main</code> and reruns the exact-SHA check for all three workflows.</p>
 </div>
 <div class="tabbed-block">
 <p>Run <code>Release · Publish</code> by hand from the matching tag or the default branch, passing the same
-<code>release_tag</code>. Do not create a replacement tag or move the existing one.</p>
+<code>release_tag</code>. It reruns <code>release-guard</code> and <code>release-check</code> before rebuilding and
+revalidating. Do not create a replacement tag or move the existing one.</p>
 </div>
 <div class="tabbed-block">
 <p>Rerun <code>Release · Publish</code> for the same tag. The upload step uses <code>skip-existing</code>, and the
@@ -2076,7 +2216,8 @@ Missing files wait for PyPI metadata to converge; a digest mismatch fails at onc
 file set and digests match exactly, and a draft can be recovered from the verified
 artifacts. Docs preparation reads the remote <code>gh-pages</code> again and retries conflicts,
 and the Pages deployment that follows reuses the static artifact uploaded by the
-same run.</p>
+same run. A manual rerun starts again at the release guard; it does not resume from
+the failed job or trust an earlier run's artifacts.</p>
 </div>
 </div>
 </div>
@@ -2180,11 +2321,12 @@ push, a replacement version, or an overwritten file.</p>
       
         
         
-      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.action.view","content.code.annotate","content.code.copy","content.code.select","content.tabs.link","content.tooltips","navigation.footer","navigation.indexes","navigation.instant","navigation.instant.progress","navigation.path","navigation.sections","navigation.tabs","navigation.tabs.sticky","navigation.top","navigation.tracking","search.highlight","search.share","search.suggest","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.c47bb847.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"default":"latest","provider":"mike"}}</script>
+      <script id="__config" type="application/json">{"annotate":null,"base":"../..","features":["content.action.edit","content.action.view","content.code.annotate","content.code.copy","content.code.select","content.tabs.link","content.tooltips","navigation.footer","navigation.indexes","navigation.instant","navigation.instant.progress","navigation.path","navigation.sections","navigation.tabs","navigation.tabs.sticky","navigation.top","navigation.tracking","search.highlight","search.share","search.suggest","toc.follow"],"redirect":null,"search":"../../assets/javascripts/workers/search.719e0d91.min.js","tags":null,"translations":{"clipboard.copied":"Copied to clipboard","clipboard.copy":"Copy to clipboard","clipboard.error":"Could not copy to clipboard","search.result.more.one":"1 more on this page","search.result.more.other":"# more on this page","search.result.none":"No matching documents","search.result.one":"1 matching document","search.result.other":"# matching documents","search.result.placeholder":"Type to start searching","search.result.term.missing":"Missing","select.version":"Select version"},"version":{"alias":true,"default":"latest","provider":"mike"}}</script>
     
     
   
-      <script src="../../assets/javascripts/bundle.10ee5ab6.min.js"></script>
+      <script src="../../assets/javascripts/bundle.9e76c64c.min.js"></script>
+      
       
     
   <script>
